@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#17212b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Messenger">
 <title>Messenger by F1nPlay</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 
@@ -166,7 +170,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .icon-btn{background:none;border:none;padding:8px;border-radius:50%;cursor:pointer;font-size:18px;color:var(--muted);display:flex;align-items:center;justify-content:center}
 .icon-btn:hover{background:var(--surface-2);color:var(--telegram-blue)}
 
-/* Закрепленный пост в канале (как в Telegram) */
+/* Закрепленный пост в канале */
 #channel-pinned-bar{
   background:var(--surface);border-bottom:1px solid var(--line);padding:7px 14px;
   display:flex;align-items:center;gap:10px;cursor:pointer;flex:none;
@@ -178,7 +182,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 
 #log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
 
-/* Сообщения и посты каналов в стиле Telegram */
+/* Сообщения и посты каналов */
 .msg-row{display:flex;align-items:flex-end;gap:8px;max-width:100%}
 .msg-row.mine{justify-content:flex-end}
 .msg-row.channel-row{justify-content:center}
@@ -206,7 +210,6 @@ button,input,textarea,select{font:inherit;color:inherit}
   border-color:transparent;
 }
 
-/* Пост канала как в Telegram */
 .msg.channel-post{
   max-width:min(94%, 520px);
   width:100%;
@@ -232,7 +235,6 @@ button,input,textarea,select{font:inherit;color:inherit}
 }
 .post-mini-btn:hover{background:var(--surface-2);color:var(--ink)}
 
-/* Панель реакций и комментариев под постом канала */
 .channel-post-footer{
   margin-top:8px;padding-top:8px;border-top:1px solid var(--line);
   display:flex;flex-direction:column;gap:8px;
@@ -343,7 +345,7 @@ button,input,textarea,select{font:inherit;color:inherit}
   min-height:54px;
 }
 
-/* Расширенная панель смайликов и стикеров */
+/* Панель смайликов и стикеров */
 #stickers-popover{
   position:absolute;bottom:66px;left:10px;right:10px;max-width:360px;
   background:var(--surface);border:1px solid var(--line);border-radius:16px;
@@ -370,7 +372,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 }
 .emoji-grid span:hover{background:var(--surface-2);transform:scale(1.18)}
 
-/* Настройки */
+/* Настройки и переключатели в стиле MAX */
 #settings-view{padding:24px 20px;overflow-y:auto;flex:1}
 .settings-wrap{max-width:480px;margin:0 auto}
 .settings-avatar-box{text-align:center;margin-bottom:24px}
@@ -378,6 +380,29 @@ button,input,textarea,select{font:inherit;color:inherit}
 .settings-avatar img{width:100%;height:100%;object-fit:cover}
 .card{background:var(--surface-2);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
 .card-title{font-size:13px;font-weight:600;text-transform:uppercase;color:var(--muted);letter-spacing:.04em;margin-bottom:12px}
+
+.setting-toggle-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 0;border-bottom:1px solid var(--line);text-align:left;
+}
+.setting-toggle-row:last-child{border-bottom:none;padding-bottom:0}
+.setting-toggle-row:first-child{padding-top:0}
+.setting-toggle-info b{display:block;font-size:14px;font-weight:600}
+.setting-toggle-info span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+
+/* Тумблер Switch */
+.switch{position:relative;display:inline-block;width:46px;height:26px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.slider{
+  position:absolute;cursor:pointer;inset:0;background:var(--surface-3);
+  border-radius:26px;transition:.25s;border:1px solid var(--line);
+}
+.slider:before{
+  position:absolute;content:"";height:20px;width:20px;left:2px;bottom:2px;
+  background:#fff;border-radius:50%;transition:.25s;box-shadow:0 2px 4px rgba(0,0,0,0.3);
+}
+.switch input:checked + .slider{background:var(--telegram-blue);border-color:var(--telegram-blue)}
+.switch input:checked + .slider:before{transform:translateX(20px)}
 
 /* Модальные окна */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:1500;padding:16px;backdrop-filter:blur(6px)}
@@ -388,7 +413,6 @@ button,input,textarea,select{font:inherit;color:inherit}
 .member-select-row:last-child{border-bottom:none}
 .member-select-row input[type="checkbox"]{width:17px;height:17px;accent-color:var(--telegram-blue)}
 
-/* Окно комментариев к посту канала */
 .comments-list{
   max-height:260px;overflow-y:auto;text-align:left;display:flex;flex-direction:column;gap:8px;
   margin:12px 0;padding:10px;background:var(--surface-2);border-radius:12px;border:1px solid var(--line);
@@ -576,7 +600,7 @@ button,input,textarea,select{font:inherit;color:inherit}
     <div class="sidebar-content" id="tab-content-chats">
       <div id="chats-list"></div>
       
-      <!-- Подложка и меню "+" как в MAX с обновлёнными названиями -->
+      <!-- Подложка и меню "+" как в MAX -->
       <div id="max-fab-backdrop" hidden></div>
       <div id="max-fab-menu" hidden>
         <button class="max-menu-item" id="menu-act-add-contact">
@@ -641,6 +665,32 @@ button,input,textarea,select{font:inherit;color:inherit}
             <button class="btn-primary" id="btn-save-settings-nick" style="padding:8px 14px">Сохранить профиль</button>
           </div>
 
+          <!-- Уведомления и установка на домашний экран телефона -->
+          <div class="card">
+            <div class="card-title">Уведомления и приложение</div>
+            <div class="setting-toggle-row">
+              <div class="setting-toggle-info">
+                <b>Push-уведомления</b>
+                <span>Показывать уведомления, даже когда вкладка свёрнута или браузер закрыт</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-global-notifs">
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="setting-toggle-row">
+              <div class="setting-toggle-info">
+                <b>Звук уведомлений</b>
+                <span>Звуковой сигнал при новых сообщениях</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-notif-sound" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <button class="btn-primary" id="btn-install-pwa" style="background:linear-gradient(135deg,#2481cc,#5b6cf9);margin-top:12px">📲 Добавить на домашний экран</button>
+          </div>
+
           <div class="card">
             <div class="card-title">Канал связи (работает без VPN)</div>
             <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Если один узел перегружен, выберите резервный:</p>
@@ -697,18 +747,18 @@ button,input,textarea,select{font:inherit;color:inherit}
       <div id="chat-header">
         <button id="btn-back">⬅️</button>
         <div class="chat-avatar" id="header-peer-avatar" style="width:40px;height:40px;font-size:14px">?</div>
-        <div class="peer-details" id="header-peer-clickable" title="Нажмите, чтобы открыть описание и инфо">
+        <div class="peer-details" id="header-peer-clickable" title="Нажмите, чтобы открыть настройки и описание">
           <b id="chat-peer-name">Собеседник</b>
           <span id="chat-peer-status">был(а) недавно</span>
         </div>
         <div class="header-actions">
           <button class="icon-btn" id="btn-call-audio" title="Аудиозвонок">📞</button>
           <button class="icon-btn" id="btn-call-video" title="Видеозвонок">📹</button>
-          <button class="icon-btn" id="btn-chat-info" title="Описание, инфо и QR">ℹ️</button>
+          <button class="icon-btn" id="btn-chat-info" title="Настройки, описание и QR">⚙️</button>
         </div>
       </div>
 
-      <!-- Закрепленный пост в канале (как в Telegram) -->
+      <!-- Закрепленный пост в канале -->
       <div id="channel-pinned-bar" hidden>
         <div class="pin-line"></div>
         <div class="pin-content">
@@ -753,7 +803,7 @@ button,input,textarea,select{font:inherit;color:inherit}
         <button id="btn-send" type="submit" disabled>➤</button>
       </form>
 
-      <!-- Панель подписчика канала (как в Telegram) -->
+      <!-- Панель подписчика канала -->
       <div id="channel-subscriber-bar" hidden>
         <button type="button" class="btn-sm" id="btn-toggle-mute-channel" style="background:var(--surface-2);color:var(--telegram-blue);border:1px solid var(--line);flex:1">🔔 Уведомления вкл.</button>
         <button type="button" class="btn-sm" id="btn-leave-channel" style="background:var(--surface-2);color:var(--danger);border:1px solid var(--line)">Отписаться</button>
@@ -761,7 +811,7 @@ button,input,textarea,select{font:inherit;color:inherit}
     </div>
   </main>
 
-  <!-- Модалка 1: Добавить контакт ИЛИ Добавить канал / чат (с проверкой существования в сети!) -->
+  <!-- Модалка 1: Добавить контакт ИЛИ Добавить канал / чат -->
   <div class="modal" id="modal-new-chat" hidden>
     <div class="modal-body">
       <h3 style="margin:0 0 8px" id="modal-new-chat-title">Добавить контакт</h3>
@@ -789,7 +839,7 @@ button,input,textarea,select{font:inherit;color:inherit}
     </div>
   </div>
 
-  <!-- Модалка 2: Создание группового чата с описанием -->
+  <!-- Модалка 2: Создание группового чата -->
   <div class="modal" id="modal-create-group" hidden>
     <div class="modal-body">
       <h3 style="margin:0 0 12px">Новая группа</h3>
@@ -855,27 +905,70 @@ button,input,textarea,select{font:inherit;color:inherit}
     </div>
   </div>
 
-  <!-- Модалка 4: Информация и описание контакта / группы / канала -->
+  <!-- Модалка 4: Настройки канала / группы / контакта в стиле MAX -->
   <div class="modal" id="modal-chat-info" hidden>
     <div class="modal-body">
-      <div class="settings-avatar" style="width:78px;height:78px;margin:0 auto 10px;cursor:default">
+      <div class="settings-avatar" id="info-avatar-wrapper" style="width:82px;height:82px;margin:0 auto 10px;cursor:pointer" title="Сменить фото">
         <img id="info-avatar-img" src="" alt="Avatar">
+        <input type="file" id="info-avatar-file" accept="image/*" hidden>
       </div>
       <h3 style="margin:0 0 4px" id="info-title">Название</h3>
-      <p style="font-size:12.5px;color:var(--telegram-blue);margin:0 0 10px" id="info-subtitle">Статус</p>
+      <p style="font-size:12.5px;color:var(--telegram-blue);margin:0 0 12px" id="info-subtitle">Статус</p>
 
-      <!-- Блок описания (для контакта, группы и канала) -->
-      <div class="card" style="padding:12px;margin-bottom:12px;text-align:left">
+      <!-- Блок описания для обычных участников и контактов -->
+      <div class="card" id="info-readonly-desc-card" style="padding:12px;margin-bottom:12px;text-align:left">
         <div class="card-title" style="margin-bottom:4px;font-size:11px">Описание</div>
         <div id="info-description-text" style="font-size:13.5px;color:var(--ink);white-space:pre-wrap">Описание не указано</div>
       </div>
 
-      <!-- Редактирование описания для владельца канала / группы -->
-      <div id="info-edit-desc-box" hidden style="margin-bottom:12px;text-align:left">
-        <div style="display:flex;gap:6px">
-          <input class="input-text" id="info-edit-desc-input" placeholder="Изменить описание..." maxlength="150" style="padding:8px 10px;font-size:13px">
-          <button class="btn-primary" id="btn-info-save-desc" style="width:auto;margin-top:0;padding:8px 12px;font-size:13px">OK</button>
+      <!-- Настройки канала / группы в стиле MAX (для владельца) -->
+      <div class="card" id="info-owner-settings-card" hidden style="padding:14px;margin-bottom:12px;text-align:left">
+        <div class="card-title" style="margin-bottom:10px">Управление и настройки (MAX)</div>
+        
+        <div class="form-group" style="margin-bottom:10px">
+          <label for="info-edit-name-input">Название</label>
+          <input class="input-text" id="info-edit-name-input" maxlength="40" style="padding:9px 12px;font-size:14px">
         </div>
+
+        <div class="form-group" style="margin-bottom:12px">
+          <label for="info-edit-desc-input">Описание</label>
+          <input class="input-text" id="info-edit-desc-input" placeholder="О чём этот канал или чат..." maxlength="150" style="padding:9px 12px;font-size:14px">
+        </div>
+
+        <div id="channel-max-toggles" hidden>
+          <div class="setting-toggle-row">
+            <div class="setting-toggle-info">
+              <b>Реакции под постами</b>
+              <span>Разрешить подписчикам ставить реакции</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-channel-reactions" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-toggle-row">
+            <div class="setting-toggle-info">
+              <b>Комментарии к постам</b>
+              <span>Открыть обсуждение под публикациями</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-channel-comments" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-toggle-row">
+            <div class="setting-toggle-info">
+              <b>Подписывать автора постов</b>
+              <span>Показывать имя создателя в публикации</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-channel-sign">
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <button class="btn-primary" id="btn-info-save-all" style="padding:9px 14px;font-size:14px;margin-top:12px">Сохранить настройки</button>
       </div>
 
       <div class="id-badge-box" style="padding:10px;margin-bottom:12px">
@@ -894,14 +987,15 @@ button,input,textarea,select{font:inherit;color:inherit}
         </div>
       </div>
 
-      <div style="display:flex;gap:10px;margin-top:16px">
-        <button class="btn-primary" id="btn-info-leave" style="background:var(--danger);display:none">Покинуть</button>
-        <button class="btn-primary" id="btn-close-chat-info">Закрыть</button>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:16px">
+        <button class="btn-primary" id="btn-info-delete-room" style="background:var(--danger);margin-top:0;display:none">Удалить канал навсегда</button>
+        <button class="btn-primary" id="btn-info-leave" style="background:var(--danger);margin-top:0;display:none">Покинуть</button>
+        <button class="btn-primary" id="btn-close-chat-info" style="background:var(--surface-2);color:var(--ink);margin-top:0">Закрыть</button>
       </div>
     </div>
   </div>
 
-  <!-- Модалка 5: Комментарии к посту канала (как в Telegram) -->
+  <!-- Модалка 5: Комментарии к посту канала -->
   <div class="modal" id="modal-channel-comments" hidden>
     <div class="modal-body" style="max-width:440px">
       <h3 style="margin:0 0 4px">💬 Комментарии</h3>
@@ -999,6 +1093,22 @@ button,input,textarea,select{font:inherit;color:inherit}
     </div>
   </div>
 
+  <!-- Модалка инструкции установки на домашний экран (для iPhone / Safari) -->
+  <div class="modal" id="modal-pwa-guide" hidden>
+    <div class="modal-body">
+      <h3>📲 На домашний экран</h3>
+      <p style="font-size:13.5px;color:var(--muted);text-align:left;line-height:1.55;margin:12px 0">
+        <b>На Android (Chrome / Edge / Яндекс):</b><br>
+        1. Нажмите на три точки <b>⋮</b> в правом верхнем углу браузера.<br>
+        2. Выберите <b>«Добавить на главный экран»</b> или <b>«Установить приложение»</b>.<br><br>
+        <b>На iPhone (Safari):</b><br>
+        1. Нажмите кнопку <b>«Поделиться»</b> (квадрат со стрелкой вверх) внизу экрана.<br>
+        2. Пролистайте вниз и нажмите <b>«На экран „Домой“»</b>.
+      </p>
+      <button class="btn-primary" id="btn-close-pwa-guide">Понятно</button>
+    </div>
+  </div>
+
   <!-- Секретный кликер -->
   <div class="modal" id="modal-secret-clicker" hidden>
     <div class="modal-body">
@@ -1041,6 +1151,120 @@ document.addEventListener("DOMContentLoaded", () => {
     const s = String(id || "0");
     for (let i=0;i<s.length;i++) hash = s.charCodeAt(i) + ((hash << 5) - hash);
     return palette[Math.abs(hash) % palette.length];
+  }
+
+  /* ================= 0. PWA МАНИФЕСТ, SERVICE WORKER И PUSH-УВЕДОМЛЕНИЯ ================= */
+  let swRegistration = null;
+  let deferredInstallPrompt = null;
+
+  function setupDynamicPWA(){
+    // Генерируем SVG-иконку и динамический Web App Manifest, чтобы телефон мог установить сайт на домашний экран как приложение
+    const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2481cc"/><stop offset="100%" stop-color="#5b6cf9"/></linearGradient></defs><rect width="512" height="512" rx="115" fill="url(#g)"/><path d="M128 160h256a32 32 0 0 1 32 32v144a32 32 0 0 1-32 32H212l-68 52v-52h-16a32 32 0 0 1-32-32V192a32 32 0 0 1 32-32z" fill="#fff"/></svg>`;
+    const iconUrl = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(iconSvg)));
+
+    const appleIcon = document.createElement("link");
+    appleIcon.rel = "apple-touch-icon";
+    appleIcon.href = iconUrl;
+    document.head.appendChild(appleIcon);
+
+    const manifestObj = {
+      name: "Messenger by F1nPlay",
+      short_name: "Messenger",
+      start_url: location.href,
+      display: "standalone",
+      background_color: "#0e1621",
+      theme_color: "#17212b",
+      icons: [
+        { src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+        { src: iconUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+      ]
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+    const manifestLink = document.createElement("link");
+    manifestLink.rel = "manifest";
+    manifestLink.href = URL.createObjectURL(manifestBlob);
+    document.head.appendChild(manifestLink);
+
+    // Регистрация встроенного Service Worker для уведомлений в фоне / при закрытой вкладке
+    if ("serviceWorker" in navigator){
+      const swCode = `
+        self.addEventListener('install', e => self.skipWaiting());
+        self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+        self.addEventListener('notificationclick', e => {
+          e.notification.close();
+          e.waitUntil(
+            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+              for (const client of list) {
+                if ('focus' in client) return client.focus();
+              }
+              if (self.clients.openWindow) return self.clients.openWindow('./');
+            })
+          );
+        });
+      `;
+      const swBlob = new Blob([swCode], { type: "application/javascript" });
+      const swUrl = URL.createObjectURL(swBlob);
+      navigator.serviceWorker.register(swUrl).then(reg => {
+        swRegistration = reg;
+      }).catch(() => {});
+    }
+  }
+
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+  });
+
+  $("btn-install-pwa").onclick = async () => {
+    if (deferredInstallPrompt){
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+    } else {
+      $("modal-pwa-guide").hidden = false;
+    }
+  };
+  $("btn-close-pwa-guide").onclick = () => { $("modal-pwa-guide").hidden = true; };
+
+  /* Система системных уведомлений */
+  let globalNotifsEnabled = localStorage.getItem("msgr_notifs_enabled") === "1";
+  let notifSoundEnabled = localStorage.getItem("msgr_notif_sound") !== "0";
+
+  function playNotifPop(){
+    if (!notifSoundEnabled) return;
+    try{
+      ensureAudioCtx();
+      const now = audioCtx.currentTime;
+      playSoftChime(880, now, 0.14, 0.06);
+      playSoftChime(1174.66, now + 0.08, 0.22, 0.06);
+    }catch(e){}
+  }
+
+  async function triggerSystemNotification(title, body, tagId){
+    if (!globalNotifsEnabled) return;
+    if (chats[tagId]?.muted) return;
+
+    playNotifPop();
+
+    // Показываем системное уведомление, если страница свернута или пользователь в другом чате
+    const isPageHidden = document.hidden || !document.hasFocus();
+    if (!isPageHidden && activeChatId === tagId) return;
+
+    if ("Notification" in window && Notification.permission === "granted"){
+      const options = {
+        body: body,
+        tag: "msg_" + tagId,
+        renotify: true
+      };
+      try{
+        if (swRegistration && swRegistration.showNotification){
+          await swRegistration.showNotification(title, options);
+        } else {
+          const n = new Notification(title, options);
+          n.onclick = () => { window.focus(); openChat(tagId); n.close(); };
+        }
+      }catch(e){}
+    }
   }
 
   /* ================= 1. РАСШИРЕННАЯ БИБЛИОТЕКА СМАЙЛИКОВ И СТИКЕРОВ ================= */
@@ -1094,7 +1318,6 @@ document.addEventListener("DOMContentLoaded", () => {
           sendMessage("sticker", sym);
           $("stickers-popover").hidden = true;
         } else {
-          // Вставка смайлика прямо в поле ввода текста в позицию курсора
           const draft = $("draft");
           const start = draft.selectionStart || draft.value.length;
           const end = draft.selectionEnd || draft.value.length;
@@ -1194,7 +1417,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let idb = null;
   function initIDB(){
     return new Promise(resolve => {
-      const req = indexedDB.open("MessengerDB", 5);
+      const req = indexedDB.open("MessengerDB", 6);
       req.onupgradeneeded = e => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains("messages")){
@@ -1245,6 +1468,20 @@ document.addEventListener("DOMContentLoaded", () => {
       };
       req.onerror = () => resolve([]);
     });
+  }
+
+  function dbDeleteChatMessages(chatId){
+    if (!idb) return;
+    const clean = cleanId(chatId);
+    const tx = idb.transaction("messages", "readwrite");
+    const store = tx.objectStore("messages");
+    const req = store.getAll();
+    req.onsuccess = () => {
+      const all = req.result || [];
+      all.forEach(m => {
+        if (m.chatId === clean) store.delete(m.msgId);
+      });
+    };
   }
 
   function compressImage(file, maxDimension = 1280, quality = 0.82){
@@ -1469,8 +1706,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let videoDevicesList = [];
   let currentCameraIndex = 0;
 
-  // Ожидание подтверждения существования ID в сети
-  let pendingLookup = null; // { targetId, mode, timer, resolve }
+  let pendingLookup = null;
 
   async function updateVideoDevices(){
     try{
@@ -1499,7 +1735,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function publishMyDirectoryCard(){
     if (!mqttClient || !mqttConnected || !myId) return;
-    // Публикуем карточку своего аккаунта с retain: true, чтобы другие могли найти и проверить существование ID даже если вкладка закрыта
     mqttClient.publish(`${TOPIC_PREFIX}/user_dir/${cleanId(myId)}`, JSON.stringify({
       exists: true,
       id: cleanId(myId),
@@ -1522,7 +1757,20 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  /* Проверка реального существования контакта / канала / группы в сети */
+  function unsubscribeFromChatTopics(id, type){
+    if (!mqttClient || !mqttConnected) return;
+    const clean = cleanId(id);
+    try{
+      if (type === "group" || type === "channel"){
+        mqttClient.unsubscribe(`${TOPIC_PREFIX}/room/${clean}`);
+        mqttClient.unsubscribe(`${TOPIC_PREFIX}/room_meta/${clean}`);
+      } else {
+        mqttClient.unsubscribe(`${TOPIC_PREFIX}/presence/${clean}`);
+        mqttClient.unsubscribe(`${TOPIC_PREFIX}/user_dir/${clean}`);
+      }
+    }catch(e){}
+  }
+
   function verifyEntityExists(targetId, mode){
     return new Promise(resolve => {
       const clean = cleanId(targetId);
@@ -1570,7 +1818,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (mode === "contact"){
         mqttClient.subscribe(userDirTopic, { qos: 1 });
-        // Также отправляем прямой ping на случай, если пользователь онлайн
         publishSignal(clean, { type: "ping_exists" });
       } else {
         mqttClient.subscribe(roomMetaTopic, { qos: 1 });
@@ -1638,10 +1885,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     mqttClient.on("message", async (topic, messageBuf) => {
       const msgStr = messageBuf.toString();
+      if (!msgStr) return; // Пустое retained-сообщение (например, при удалении канала)
       let data;
       try{ data = JSON.parse(msgStr); }catch(e){ return; }
 
-      // 0. Карточка пользователя в каталоге (для проверки существования и получения описания)
+      // 0. Карточка пользователя в каталоге
       if (topic.startsWith(`${TOPIC_PREFIX}/user_dir/`)){
         const uid = cleanId(topic.split("/").pop());
         if (!uid || uid === cleanId(myId)) return;
@@ -1679,7 +1927,27 @@ document.addEventListener("DOMContentLoaded", () => {
       // 2. Метаданные группы или канала
       if (topic.startsWith(`${TOPIC_PREFIX}/room_meta/`)){
         const roomId = cleanId(topic.split("/").pop());
-        if (!roomId || !data || !data.name) return;
+        if (!roomId) return;
+
+        // Если канал или группа были удалены создателем
+        if (data && data.deleted){
+          if (chats[roomId]){
+            delete chats[roomId];
+            localStorage.setItem("msgr_chats", JSON.stringify(chats));
+            dbDeleteChatMessages(roomId);
+            unsubscribeFromChatTopics(roomId, "channel");
+            if (activeChatId === roomId){
+              $("modal-chat-info").hidden = true;
+              $("active-chat-container").hidden = true;
+              $("empty-placeholder").hidden = false;
+              activeChatId = null;
+            }
+            renderChatsList();
+          }
+          return;
+        }
+
+        if (!data || !data.name) return;
 
         if (pendingLookup && pendingLookup.targetId === roomId){
           pendingLookup.resolve({ found: true, entityType: data.roomType || "channel", meta: data });
@@ -1696,6 +1964,9 @@ document.addEventListener("DOMContentLoaded", () => {
           ownerId: data.ownerId || existing.ownerId || "",
           members: data.members || existing.members || [],
           subscribersCount: data.subscribersCount || existing.subscribersCount || 1,
+          allowReactions: data.allowReactions !== undefined ? data.allowReactions : (existing.allowReactions !== undefined ? existing.allowReactions : true),
+          allowComments: data.allowComments !== undefined ? data.allowComments : (existing.allowComments !== undefined ? existing.allowComments : true),
+          signPosts: data.signPosts !== undefined ? data.signPosts : (existing.signPosts || false),
           pinnedMsg: data.pinnedMsg !== undefined ? data.pinnedMsg : (existing.pinnedMsg || null),
           lastMsg: existing.lastMsg || (data.roomType === "channel" ? "Канал" : "Группа"),
           time: existing.time || new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})
@@ -1716,7 +1987,23 @@ document.addEventListener("DOMContentLoaded", () => {
         const senderId = cleanId(data.from);
         if (!roomId || !senderId) return;
 
-        // Подписка нового участника
+        if (data.type === "channel_deleted"){
+          if (chats[roomId]){
+            delete chats[roomId];
+            localStorage.setItem("msgr_chats", JSON.stringify(chats));
+            dbDeleteChatMessages(roomId);
+            unsubscribeFromChatTopics(roomId, "channel");
+            if (activeChatId === roomId){
+              $("modal-chat-info").hidden = true;
+              $("active-chat-container").hidden = true;
+              $("empty-placeholder").hidden = false;
+              activeChatId = null;
+            }
+            renderChatsList();
+          }
+          return;
+        }
+
         if (data.type === "channel_sub"){
           if (chats[roomId] && chats[roomId].ownerId === cleanId(myId)){
             const subs = new Set(chats[roomId].members || [cleanId(myId)]);
@@ -1730,13 +2017,11 @@ document.addEventListener("DOMContentLoaded", () => {
           return;
         }
 
-        // Реакция на пост в канале
         if (data.type === "post_reaction"){
           await applyPostReaction(roomId, data.msgId, data.emoji, senderId, false);
           return;
         }
 
-        // Комментарий к посту в канале
         if (data.type === "post_comment"){
           await applyPostComment(roomId, data.msgId, {
             id: data.commentId,
@@ -1748,7 +2033,6 @@ document.addEventListener("DOMContentLoaded", () => {
           return;
         }
 
-        // Закрепление поста админом
         if (data.type === "post_pin"){
           if (chats[roomId]){
             chats[roomId].pinnedMsg = data.pinnedMsg;
@@ -1807,6 +2091,7 @@ document.addEventListener("DOMContentLoaded", () => {
           localStorage.setItem("msgr_chats", JSON.stringify(chats));
           subscribeToChatTopics(gId, "group");
           renderChatsList();
+          triggerSystemNotification(data.name || "Новая группа", `${data.senderNick || "Участник"} добавил(а) вас в группу`, gId);
         }
         return;
       }
@@ -1858,6 +2143,8 @@ document.addEventListener("DOMContentLoaded", () => {
         if (data.nick) upsertPrivateChat(senderId, data.nick, data.avatar, chats[senderId]?.lastMsg || "Входящий звонок");
 
         playIncomingRingtone();
+        triggerSystemNotification(callerInfo.nick, data.video ? "📹 Входящий видеозвонок" : "📞 Входящий аудиозвонок", senderId);
+
         $("inc-call-name").textContent = callerInfo.nick;
         $("inc-call-type").textContent = data.video ? "Входящий видеозвонок..." : "Входящий аудиозвонок...";
         const avEl = $("inc-call-avatar");
@@ -1900,6 +2187,9 @@ document.addEventListener("DOMContentLoaded", () => {
       ownerId: c.ownerId,
       members: c.members || [],
       subscribersCount: c.subscribersCount || (c.members ? c.members.length : 1),
+      allowReactions: c.allowReactions !== undefined ? c.allowReactions : true,
+      allowComments: c.allowComments !== undefined ? c.allowComments : true,
+      signPosts: c.signPosts || false,
       pinnedMsg: c.pinnedMsg || null
     }), { qos: 1, retain: true });
   }
@@ -2015,7 +2305,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const msg = await decryptData(senderId, envelope);
     const preview = getPreviewLabel(msg);
-    upsertPrivateChat(senderId, chats[senderId]?.nick, chats[senderId]?.avatar, preview);
+    const senderName = chats[senderId]?.nick || ("ID: " + senderId);
+    upsertPrivateChat(senderId, senderName, chats[senderId]?.avatar, preview);
 
     const storedMsg = {
       msgId: envelope.msgId || (senderId + "_" + Date.now() + "_" + Math.random().toString(36).substr(2,4)),
@@ -2029,6 +2320,7 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     dbSaveMessage(storedMsg);
+    triggerSystemNotification(senderName, preview, senderId);
 
     if (activeChatId === senderId){
       appendMessage(storedMsg, false);
@@ -2064,6 +2356,7 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     dbSaveMessage(storedMsg);
+    triggerSystemNotification(chats[roomId].nick, preview, roomId);
 
     if (activeChatId === roomId){
       appendMessage(storedMsg, false);
@@ -2289,6 +2582,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("btn-leave-channel").onclick = () => {
     if (!activeChatId) return;
     if (confirm("Отписаться от этого канала и удалить его из списка?")){
+      unsubscribeFromChatTopics(activeChatId, "channel");
       delete chats[activeChatId];
       localStorage.setItem("msgr_chats", JSON.stringify(chats));
       $("active-chat-container").hidden = true;
@@ -2427,7 +2721,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  /* Реакции на посты канала */
   async function applyPostReaction(roomId, msgId, emoji, userId, broadcast = true){
     const msg = await dbGetMessage(msgId);
     if (!msg) return;
@@ -2453,6 +2746,13 @@ document.addEventListener("DOMContentLoaded", () => {
   function updatePostReactionsUI(msg){
     const bar = document.getElementById("reacts_" + msg.msgId);
     if (!bar) return;
+    const chatObj = chats[msg.chatId] || {};
+    if (chatObj.allowReactions === false){
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+
     const defaultReacts = ["👍", "❤️", "🔥", "😂", "👏"];
     bar.innerHTML = "";
 
@@ -2468,7 +2768,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  /* Комментарии к постам канала */
   let activeCommentPostId = null;
 
   async function openPostComments(msgId){
@@ -2630,7 +2929,6 @@ document.addEventListener("DOMContentLoaded", () => {
       chHead.textContent = "📢 " + (chatObj.nick || "Канал");
       topRow.appendChild(chHead);
 
-      // Кнопка закрепления поста для владельца канала
       if (isChannelOwner){
         const actions = document.createElement("div");
         actions.className = "channel-post-actions";
@@ -2713,11 +3011,11 @@ document.addEventListener("DOMContentLoaded", () => {
     meta.id = "meta_" + msg.msgId;
     const d = msg.ts ? new Date(msg.ts) : new Date();
     const viewsHtml = isChannel ? `<span>👁 ${chatObj.subscribersCount || 1}</span>` : "";
-    meta.innerHTML = `${viewsHtml}<span>${d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}</span>${isPending ? '<span class="pending-status" style="opacity:0.8"> 🕒</span>' : ''}`;
+    const signHtml = (isChannel && chatObj.signPosts && msg.senderNick) ? `<span>✍️ ${msg.senderNick}</span>` : "";
+    meta.innerHTML = `${signHtml}${viewsHtml}<span>${d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}</span>${isPending ? '<span class="pending-status" style="opacity:0.8"> 🕒</span>' : ''}`;
     el.appendChild(meta);
 
-    // Реакции и комментарии для постов канала (как в Telegram)
-    if (isChannel){
+    if (isChannel && (chatObj.allowReactions !== false || chatObj.allowComments !== false)){
       const footer = document.createElement("div");
       footer.className = "channel-post-footer";
 
@@ -2726,14 +3024,16 @@ document.addEventListener("DOMContentLoaded", () => {
       reactsBar.id = "reacts_" + msg.msgId;
       footer.appendChild(reactsBar);
 
-      const commBtn = document.createElement("button");
-      commBtn.type = "button";
-      commBtn.className = "channel-comments-btn";
-      commBtn.id = "comm_btn_" + msg.msgId;
-      const commCount = (msg.comments && msg.comments.length) ? msg.comments.length : 0;
-      commBtn.innerHTML = `<span>${commCount > 0 ? `💬 Комментарии (${commCount})` : "💬 Оставить комментарий"}</span><span>›</span>`;
-      commBtn.onclick = () => openPostComments(msg.msgId);
-      footer.appendChild(commBtn);
+      if (chatObj.allowComments !== false){
+        const commBtn = document.createElement("button");
+        commBtn.type = "button";
+        commBtn.className = "channel-comments-btn";
+        commBtn.id = "comm_btn_" + msg.msgId;
+        const commCount = (msg.comments && msg.comments.length) ? msg.comments.length : 0;
+        commBtn.innerHTML = `<span>${commCount > 0 ? `💬 Комментарии (${commCount})` : "💬 Оставить комментарий"}</span><span>›</span>`;
+        commBtn.onclick = () => openPostComments(msg.msgId);
+        footer.appendChild(commBtn);
+      }
 
       el.appendChild(footer);
     }
@@ -3148,7 +3448,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let secretPressTimer = null;
   let secretTriggered = false;
   let secretClicks = parseInt(localStorage.getItem("msgr_secret_clicks") || "0", 10);
-  let newChatModalMode = "contact"; // 'contact' | 'join'
+  let newChatModalMode = "contact";
 
   function openSecretClicker(){
     $("secret-counter-display").textContent = secretClicks;
@@ -3263,7 +3563,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     stopQrScanner();
 
-    // Если уже есть в локальном списке — просто открываем
     if (chats[id]){
       if (newChatModalMode === "contact" && (chats[id].type || "private") === "private" && !contacts.includes(id)){
         contacts.push(id);
@@ -3275,7 +3574,6 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    // Проверяем существование в сети!
     const btn = $("btn-start-new-chat");
     const statusMsg = $("search-status-msg");
     btn.disabled = true;
@@ -3317,7 +3615,6 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       openChat(id);
     } else {
-      // Найден существующий канал или группа
       const meta = result.meta || {};
       const rType = result.entityType;
       chats[id] = {
@@ -3329,6 +3626,9 @@ document.addEventListener("DOMContentLoaded", () => {
         ownerId: meta.ownerId || "",
         members: meta.members || [cleanId(myId)],
         subscribersCount: meta.subscribersCount || 1,
+        allowReactions: meta.allowReactions !== undefined ? meta.allowReactions : true,
+        allowComments: meta.allowComments !== undefined ? meta.allowComments : true,
+        signPosts: meta.signPosts || false,
         pinnedMsg: meta.pinnedMsg || null,
         lastMsg: rType === "channel" ? "Вы подписались на канал" : "Вы вошли в группу",
         time: new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})
@@ -3547,6 +3847,9 @@ document.addEventListener("DOMContentLoaded", () => {
       ownerId: cleanId(myId),
       members: [cleanId(myId)],
       subscribersCount: 1,
+      allowReactions: true,
+      allowComments: true,
+      signPosts: false,
       pinnedMsg: null,
       lastMsg: "Канал создан",
       time: new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})
@@ -3561,11 +3864,12 @@ document.addEventListener("DOMContentLoaded", () => {
     openChat(channelId);
   };
 
-  /* Информация и описание контакта / группы / канала + QR */
+  /* ================= 9. НАСТРОЙКИ КАНАЛА / ГРУППЫ КАК В MAX + УДАЛЕНИЕ КАНАЛА ================= */
   function openChatInfoModal(){
     if (!activeChatId) return;
     const c = chats[activeChatId] || { id: activeChatId, type: "private", nick: "ID: " + activeChatId };
     const type = c.type || "private";
+    const isOwner = (type === "channel" || type === "group") && c.ownerId === cleanId(myId);
 
     $("info-avatar-img").src = c.avatar || "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>";
     $("info-title").textContent = c.nick;
@@ -3581,13 +3885,34 @@ document.addEventListener("DOMContentLoaded", () => {
       $("info-description-text").textContent = c.bio || "Пользователь не указал описание о себе";
     }
 
-    // Редактирование описания если мы создатель группы или канала
-    const editBox = $("info-edit-desc-box");
-    if ((type === "channel" || type === "group") && c.ownerId === cleanId(myId)){
-      editBox.hidden = false;
+    // Блок управления в стиле MAX для владельца канала / группы
+    const ownerCard = $("info-owner-settings-card");
+    const readonlyDescCard = $("info-readonly-desc-card");
+    const channelToggles = $("channel-max-toggles");
+    const deleteRoomBtn = $("btn-info-delete-room");
+
+    if (isOwner){
+      ownerCard.hidden = false;
+      readonlyDescCard.hidden = true;
+      $("info-edit-name-input").value = c.nick || "";
       $("info-edit-desc-input").value = c.desc || "";
+
+      if (type === "channel"){
+        channelToggles.hidden = false;
+        $("toggle-channel-reactions").checked = (c.allowReactions !== false);
+        $("toggle-channel-comments").checked = (c.allowComments !== false);
+        $("toggle-channel-sign").checked = !!c.signPosts;
+        deleteRoomBtn.style.display = "block";
+        deleteRoomBtn.textContent = "Удалить канал навсегда";
+      } else {
+        channelToggles.hidden = true;
+        deleteRoomBtn.style.display = "block";
+        deleteRoomBtn.textContent = "Удалить группу навсегда";
+      }
     } else {
-      editBox.hidden = true;
+      ownerCard.hidden = true;
+      readonlyDescCard.hidden = false;
+      deleteRoomBtn.style.display = "none";
     }
 
     $("info-id-label").textContent = type === "channel" ? "Код канала (для подписки)" : (type === "group" ? "Код группы" : "ID контакта");
@@ -3602,12 +3927,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (type === "group"){
       membersSec.hidden = false;
-      leaveBtn.style.display = "block";
+      leaveBtn.style.display = isOwner ? "none" : "block";
       leaveBtn.textContent = "Покинуть группу";
       renderInfoMembers(c);
     } else if (type === "channel"){
       membersSec.hidden = true;
-      leaveBtn.style.display = c.ownerId === cleanId(myId) ? "none" : "block";
+      leaveBtn.style.display = isOwner ? "none" : "block";
       leaveBtn.textContent = "Отписаться";
     } else {
       membersSec.hidden = true;
@@ -3617,15 +3942,93 @@ document.addEventListener("DOMContentLoaded", () => {
     $("modal-chat-info").hidden = false;
   }
 
-  $("btn-info-save-desc").onclick = () => {
+  /* Смена аватарки канала или группы владельцем */
+  $("info-avatar-wrapper").onclick = () => {
     if (!activeChatId || !chats[activeChatId]) return;
-    const newDesc = $("info-edit-desc-input").value.trim();
-    chats[activeChatId].desc = newDesc;
+    const c = chats[activeChatId];
+    if ((c.type === "channel" || c.type === "group") && c.ownerId === cleanId(myId)){
+      $("info-avatar-file").click();
+    }
+  };
+
+  $("info-avatar-file").onchange = async e => {
+    const f = e.target.files[0];
+    if (!f || !activeChatId || !chats[activeChatId]) return;
+    const compressed = await compressImage(f, 320, 0.8);
+    chats[activeChatId].avatar = compressed;
     localStorage.setItem("msgr_chats", JSON.stringify(chats));
-    $("info-description-text").textContent = newDesc || "Описание не указано";
+    $("info-avatar-img").src = compressed;
     publishRoomMeta(activeChatId);
+    updateChatHeader(chats[activeChatId]);
     renderChatsList();
-    alert("Описание обновлено!");
+  };
+
+  /* Сохранение всех настроек канала / группы в стиле MAX */
+  $("btn-info-save-all").onclick = async () => {
+    if (!activeChatId || !chats[activeChatId]) return;
+    const c = chats[activeChatId];
+    const newName = $("info-edit-name-input").value.trim();
+    const newDesc = $("info-edit-desc-input").value.trim();
+
+    if (!newName){
+      alert("Название не может быть пустым!");
+      return;
+    }
+
+    c.nick = newName;
+    c.desc = newDesc;
+
+    if (c.type === "channel"){
+      c.allowReactions = $("toggle-channel-reactions").checked;
+      c.allowComments = $("toggle-channel-comments").checked;
+      c.signPosts = $("toggle-channel-sign").checked;
+    }
+
+    localStorage.setItem("msgr_chats", JSON.stringify(chats));
+    publishRoomMeta(activeChatId);
+
+    $("info-title").textContent = c.nick;
+    updateChatHeader(c);
+    renderChatsList();
+
+    // Перерисовываем ленту постов, чтобы применились настройки реакций, комментариев и подписи автора
+    $("log").innerHTML = "";
+    const history = await dbLoadHistory(activeChatId);
+    history.forEach(m => appendMessage(m, m.isMine, m.pending));
+
+    alert("Настройки сохранены!");
+  };
+
+  /* Полное удаление канала или группы владельцем */
+  $("btn-info-delete-room").onclick = () => {
+    if (!activeChatId || !chats[activeChatId]) return;
+    const c = chats[activeChatId];
+    const label = c.type === "channel" ? "канал" : "группу";
+
+    if (!confirm(`Вы действительно хотите удалить ${label} «${c.nick}» навсегда?`)) return;
+    if (!confirm(`Все публикации и подписки будут стёрты у всех участников. Подтвердить удаление?`)) return;
+
+    const targetRoomId = activeChatId;
+
+    // 1. Оповещаем всех подписчиков об удалении и очищаем retained-метаданные на брокере
+    if (mqttClient && mqttConnected){
+      publishRoomEvent(targetRoomId, { type: "channel_deleted" }, false);
+      mqttClient.publish(`${TOPIC_PREFIX}/room_meta/${cleanId(targetRoomId)}`, JSON.stringify({ deleted: true }), { qos: 1, retain: true });
+      mqttClient.publish(`${TOPIC_PREFIX}/room/${cleanId(targetRoomId)}`, "", { qos: 1, retain: true });
+    }
+
+    // 2. Отписываемся от топиков и удаляем из локальной базы
+    unsubscribeFromChatTopics(targetRoomId, c.type);
+    dbDeleteChatMessages(targetRoomId);
+    delete chats[targetRoomId];
+    localStorage.setItem("msgr_chats", JSON.stringify(chats));
+
+    $("modal-chat-info").hidden = true;
+    $("active-chat-container").hidden = true;
+    $("empty-placeholder").hidden = false;
+    activeChatId = null;
+    renderChatsList();
+    alert(`${c.type === "channel" ? "Канал" : "Группа"} удалён.`);
   };
 
   function renderInfoMembers(c){
@@ -3682,6 +4085,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("btn-info-leave").onclick = () => {
     if (!activeChatId) return;
     if (confirm("Выйти и удалить этот чат?")){
+      unsubscribeFromChatTopics(activeChatId, chats[activeChatId]?.type || "channel");
       delete chats[activeChatId];
       localStorage.setItem("msgr_chats", JSON.stringify(chats));
       $("modal-chat-info").hidden = true;
@@ -3692,7 +4096,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  /* Настройки */
+  /* ================= 10. ГЛОБАЛЬНЫЕ НАСТРОЙКИ И УВЕДОМЛЕНИЯ ================= */
   function renderSettings(){
     $("settings-id-label").textContent = myId;
     $("settings-nick-input").value = myNick;
@@ -3700,7 +4104,48 @@ document.addEventListener("DOMContentLoaded", () => {
     $("settings-broker-select").value = brokerUrl;
     $("settings-avatar-img").src = myAvatar || "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>";
     $("settings-autodelete-select").value = localStorage.getItem("msgr_autodelete_months") || "6";
+
+    $("toggle-global-notifs").checked = globalNotifsEnabled && ("Notification" in window && Notification.permission === "granted");
+    $("toggle-notif-sound").checked = notifSoundEnabled;
   }
+
+  $("toggle-global-notifs").onchange = async e => {
+    const wantsEnable = e.target.checked;
+    if (!wantsEnable){
+      globalNotifsEnabled = false;
+      localStorage.setItem("msgr_notifs_enabled", "0");
+      return;
+    }
+
+    if (!("Notification" in window)){
+      alert("Ваш браузер не поддерживает системные уведомления.");
+      e.target.checked = false;
+      return;
+    }
+
+    let perm = Notification.permission;
+    if (perm === "default"){
+      perm = await Notification.requestPermission();
+    }
+
+    if (perm === "granted"){
+      globalNotifsEnabled = true;
+      localStorage.setItem("msgr_notifs_enabled", "1");
+      if (swRegistration && swRegistration.showNotification){
+        swRegistration.showNotification("Messenger", { body: "Уведомления успешно включены!" });
+      }
+    } else {
+      globalNotifsEnabled = false;
+      localStorage.setItem("msgr_notifs_enabled", "0");
+      e.target.checked = false;
+      alert("Доступ к уведомлениям запрещён в настройках браузера. Разрешите уведомления для этого сайта в настройках телефона/браузера.");
+    }
+  };
+
+  $("toggle-notif-sound").onchange = e => {
+    notifSoundEnabled = e.target.checked;
+    localStorage.setItem("msgr_notif_sound", notifSoundEnabled ? "1" : "0");
+  };
 
   $("btn-save-settings-nick").onclick = () => {
     const n = $("settings-nick-input").value.trim();
@@ -3743,7 +4188,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  /* Удаление аккаунта */
   $("btn-delete-account").onclick = () => {
     const firstConfirm = confirm("Вы действительно хотите удалить свой аккаунт?");
     if (!firstConfirm) return;
@@ -3753,7 +4197,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     try{
       if (mqttClient && mqttConnected && myId){
-        // Удаляем карточку пользователя из каталога (retained empty payload)
         mqttClient.publish(`${TOPIC_PREFIX}/user_dir/${cleanId(myId)}`, "", { qos: 1, retain: true });
       }
       localStorage.clear();
@@ -3900,6 +4343,7 @@ document.addEventListener("DOMContentLoaded", () => {
   /* Запуск */
   async function initApp(){
     try{
+      setupDynamicPWA();
       await initIDB();
       await initCrypto();
       setupNetwork();
