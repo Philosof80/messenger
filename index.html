@@ -8,9 +8,10 @@
 <title>Messenger by F1nPlay</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<!-- Библиотеки с быстрого CDN jsdelivr (работает без VPN) -->
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
 <style>
 :root{
@@ -418,6 +419,15 @@ button,input,textarea,select{font:inherit;color:inherit}
           </div>
 
           <div class="card">
+            <div class="card-title">Канал связи (работает без VPN)</div>
+            <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Если один узел перегружен, выберите резервный:</p>
+            <select class="input-text" id="settings-broker-select">
+              <option value="wss://broker.emqx.io:8084/mqtt">Основной узел (EMQX)</option>
+              <option value="wss://broker.hivemq.com:8884/mqtt">Резервный узел (HiveMQ)</option>
+            </select>
+          </div>
+
+          <div class="card">
             <div class="card-title">Автоудаление аккаунта</div>
             <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Если аккаунт не используется указанный срок, он будет очищен.</p>
             <select class="input-text" id="settings-autodelete-select">
@@ -649,7 +659,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return b;
   }
 
-  /* ================= 1. ЗВУКИ ВЫЗОВА (Мягкие гармоники Web Audio) ================= */
+  /* ================= 1. ЗВУКИ ВЫЗОВА ================= */
   let audioCtx = null;
   let activeOscillators = [];
   let ringInterval = null;
@@ -684,25 +694,22 @@ document.addEventListener("DOMContentLoaded", () => {
     activeOscillators.push(osc);
   }
 
-  // Мягкий и приятный перезвон входящего звонка
   function playIncomingRingtone(){
     ensureAudioCtx();
     stopAllSounds();
 
     const ringStep = () => {
       const now = audioCtx.currentTime;
-      // Мягкая пентатоника
-      playSoftChime(587.33, now + 0.0, 0.45, 0.08); // D5
-      playSoftChime(739.99, now + 0.15, 0.45, 0.08); // F#5
-      playSoftChime(880.00, now + 0.30, 0.50, 0.09); // A5
-      playSoftChime(1174.66, now + 0.48, 0.65, 0.07); // D6
+      playSoftChime(587.33, now + 0.0, 0.45, 0.08);
+      playSoftChime(739.99, now + 0.15, 0.45, 0.08);
+      playSoftChime(880.00, now + 0.30, 0.50, 0.09);
+      playSoftChime(1174.66, now + 0.48, 0.65, 0.07);
     };
 
     ringStep();
     ringInterval = setInterval(ringStep, 2400);
   }
 
-  // Мягкие гудки при исходящем звонке
   function playOutgoingRingback(){
     ensureAudioCtx();
     stopAllSounds();
@@ -718,7 +725,6 @@ document.addEventListener("DOMContentLoaded", () => {
     ringInterval = setInterval(beepStep, 3600);
   }
 
-  // Мягкий отбой
   function playHangupTone(){
     ensureAudioCtx();
     stopAllSounds();
@@ -732,7 +738,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let idb = null;
   function initIDB(){
     return new Promise(resolve => {
-      const req = indexedDB.open("MessengerDB", 2);
+      const req = indexedDB.open("MessengerDB", 3);
       req.onupgradeneeded = e => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains("messages")){
@@ -748,6 +754,16 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!idb) return;
     const tx = idb.transaction("messages", "readwrite");
     tx.objectStore("messages").put(msg);
+  }
+
+  function dbHasMessage(msgId){
+    return new Promise(resolve => {
+      if (!idb) return resolve(false);
+      const tx = idb.transaction("messages", "readonly");
+      const req = tx.objectStore("messages").get(msgId);
+      req.onsuccess = () => resolve(!!req.result);
+      req.onerror = () => resolve(false);
+    });
   }
 
   function dbLoadHistory(peerId){
@@ -808,23 +824,27 @@ document.addEventListener("DOMContentLoaded", () => {
   let myNick = localStorage.getItem("msgr_nick") || "";
   let myAvatar = localStorage.getItem("msgr_avatar") || "";
   let myPassHash = localStorage.getItem("msgr_pass_hash") || "";
+  let brokerUrl = localStorage.getItem("msgr_broker_url") || "wss://broker.emqx.io:8084/mqtt";
 
   let chats = JSON.parse(localStorage.getItem("msgr_chats") || "{}");
   let contacts = JSON.parse(localStorage.getItem("msgr_contacts") || "[]");
   let blockedUsers = JSON.parse(localStorage.getItem("msgr_blocked") || "[]");
   let outbox = JSON.parse(localStorage.getItem("msgr_outbox") || "{}");
 
+  let mqttClient = null;
+  let mqttConnected = false;
+
   function updateNetStatus(){
     const el = $("status-text");
     if (!navigator.onLine){
       el.textContent = "Интернета нет";
       el.style.color = "var(--danger)";
-    } else if (peer && !peer.destroyed && !peer.disconnected){
+    } else if (mqttConnected){
       el.textContent = "Интернет есть";
       el.style.color = "var(--ok)";
     } else {
-      el.textContent = "Интернета нет";
-      el.style.color = "var(--danger)";
+      el.textContent = "Подключение...";
+      el.style.color = "var(--warn)";
     }
   }
   window.addEventListener("online", updateNetStatus);
@@ -870,9 +890,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   setInterval(updateActivePeerStatusText, 15000);
 
-  /* E2EE */
+  /* ================= 3. ШИФРОВАНИЕ E2EE + ДЕТЕРМИНИРОВАННЫЙ КЛЮЧ ================= */
   let ME = null;
   let sessionKeys = {};
+  let fallbackKeys = {};
 
   async function initCrypto(){
     try{
@@ -881,6 +902,21 @@ document.addEventListener("DOMContentLoaded", () => {
       const pubRaw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
       ME = { priv: pair.privateKey, pubRaw, pubB64: b64(pubRaw) };
     }catch(e){}
+  }
+
+  async function getFallbackKey(peerId){
+    const id = cleanId(peerId);
+    if (fallbackKeys[id]) return fallbackKeys[id];
+    try{
+      const pairStr = [cleanId(myId), id].sort().join(":f1nplay-e2ee:");
+      const rawHash = await crypto.subtle.digest("SHA-256", te.encode(pairStr));
+      fallbackKeys[id] = await crypto.subtle.importKey(
+        "raw", rawHash, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]
+      );
+      return fallbackKeys[id];
+    }catch(e){
+      return null;
+    }
   }
 
   async function derivePeerKey(peerId, peerPubB64){
@@ -899,12 +935,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function encryptData(peerId, kind, payload){
-    const k = sessionKeys[peerId];
+    const k = sessionKeys[peerId] || await getFallbackKey(peerId);
     if (!k || !window.crypto || !window.crypto.subtle) return { kind, payload, raw: true };
     try{
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const enc = await crypto.subtle.encrypt({name:"AES-GCM", iv}, k, te.encode(JSON.stringify({kind, payload})));
-      return { iv: b64(iv), data: b64(enc), ts: Date.now() };
+      return { iv: b64(iv), data: b64(enc), ts: Date.now(), fb: !sessionKeys[peerId] };
     }catch(e){
       return { kind, payload, raw: true };
     }
@@ -912,7 +948,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function decryptData(peerId, envelope){
     if (envelope.raw) return { kind: envelope.kind, payload: envelope.payload };
-    const k = sessionKeys[peerId];
+    const k = envelope.fb ? await getFallbackKey(peerId) : (sessionKeys[peerId] || await getFallbackKey(peerId));
     if (!k || !window.crypto || !window.crypto.subtle) return { kind: envelope.kind, payload: envelope.payload };
     try{
       const iv = unb64(envelope.iv);
@@ -924,17 +960,24 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  /* PeerJS */
-  let peer = null;
-  let activeConnections = {};
-  let activeCall = null;
-  let pendingIncomingCall = null;
+  /* ================= 4. СВЯЗЬ БЕЗ VPN (MQTT + NATIVE WEBRTC) ================= */
+  const TOPIC_PREFIX = "f1nplay_msgr_v4";
+  const ICE_CONFIG = {
+    iceServers: [
+      { urls: "stun:stun.sipnet.ru:3478" },
+      { urls: "stun:stun.comtube.com:3478" },
+      { urls: "stun:stun.nextcloud.com:443" },
+      { urls: "stun:turn.matrix.org:3478" }
+    ]
+  };
+
+  let rtcPeers = {}; // peerId -> { pc, dc, ready }
+  let activeCallPC = null;
+  let pendingCallOffer = null;
   let localStream = null;
   let activeChatId = null;
   let incomingChunks = {};
   let callTimerInterval = null;
-
-  /* Управление камерами для ноутбука и телефона */
   let videoDevicesList = [];
   let currentCameraIndex = 0;
 
@@ -947,127 +990,235 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function getPeerNamespace(id){ return "f1nplay-id-" + cleanId(id); }
+  function publishSignal(targetId, payloadObj){
+    if (!mqttClient || !mqttConnected) return false;
+    const topic = `${TOPIC_PREFIX}/inbox/${cleanId(targetId)}`;
+    const packet = JSON.stringify({ ...payloadObj, from: cleanId(myId) });
+    mqttClient.publish(topic, packet, { qos: 1 });
+    return true;
+  }
 
-  function setupPeer(){
+  function setupNetwork(){
     if (!myId) return;
-    const peerIdentifier = getPeerNamespace(myId);
-
-    if (peer && !peer.destroyed) {
-      try { peer.destroy(); } catch(e){}
+    if (mqttClient){
+      try{ mqttClient.end(true); }catch(e){}
     }
 
-    try{
-      peer = new Peer(peerIdentifier, {
-        host: "0.peerjs.com",
-        secure: true,
-        port: 443,
-        path: "/",
-        pingInterval: 5000,
-        config: {
-          iceServers: [
-            { urls: "stun:stun.l.google.com:19302" },
-            { urls: "stun:stun1.l.google.com:19302" },
-            { urls: "stun:stun.cloudflare.com:3478" }
-          ]
-        }
+    const clientId = `f1n_${cleanId(myId)}_${Math.random().toString(36).slice(2, 7)}`;
+    const presenceTopic = `${TOPIC_PREFIX}/presence/${cleanId(myId)}`;
+    const inboxTopic = `${TOPIC_PREFIX}/inbox/${cleanId(myId)}`;
+
+    mqttClient = mqtt.connect(brokerUrl, {
+      clientId,
+      clean: true,
+      connectTimeout: 8000,
+      reconnectPeriod: 3000,
+      keepalive: 25,
+      will: {
+        topic: presenceTopic,
+        payload: JSON.stringify({ online: false, ts: Date.now() }),
+        qos: 1,
+        retain: true
+      }
+    });
+
+    mqttClient.on("connect", () => {
+      mqttConnected = true;
+      updateNetStatus();
+
+      // Подписываемся на свой входящий ящик и статусы известных чатов
+      mqttClient.subscribe(inboxTopic, { qos: 1 });
+      Object.keys(chats).forEach(id => {
+        mqttClient.subscribe(`${TOPIC_PREFIX}/presence/${cleanId(id)}`, { qos: 0 });
       });
-    }catch(e){
-      updateNetStatus();
-      return;
-    }
 
-    peer.on("open", () => {
-      updateNetStatus();
+      // Публикуем свой онлайн-статус
+      mqttClient.publish(presenceTopic, JSON.stringify({
+        online: true,
+        ts: Date.now(),
+        nick: myNick
+      }), { qos: 1, retain: true });
+
       flushOutboxAll();
     });
 
-    peer.on("disconnected", () => {
+    mqttClient.on("offline", () => {
+      mqttConnected = false;
       updateNetStatus();
-      setTimeout(() => { if (peer && !peer.destroyed) peer.reconnect(); }, 2000);
     });
 
-    peer.on("error", err => {
+    mqttClient.on("close", () => {
+      mqttConnected = false;
       updateNetStatus();
-      if (err.type === "unavailable-id"){
-        alert("Этот 7-значный код сейчас активен на другом устройстве!");
-      }
     });
 
-    peer.on("connection", conn => {
-      const incomingId = conn.peer.replace("f1nplay-id-", "");
-      if (blockedUsers.includes(incomingId)){
-        conn.close();
+    mqttClient.on("error", () => {
+      updateNetStatus();
+    });
+
+    mqttClient.on("message", async (topic, messageBuf) => {
+      const msgStr = messageBuf.toString();
+      let data;
+      try{ data = JSON.parse(msgStr); }catch(e){ return; }
+
+      // 1. Обновление статуса присутствия собеседника
+      if (topic.startsWith(`${TOPIC_PREFIX}/presence/`)){
+        const peerId = topic.split("/").pop();
+        if (peerId === cleanId(myId)) return;
+        if (data.online){
+          setPeerOnline(peerId);
+          flushOutbox(peerId);
+        } else {
+          setPeerOffline(peerId, data.ts || Date.now());
+        }
         return;
       }
-      activeConnections[incomingId] = conn;
-      wireIncomingConnection(incomingId, conn);
-    });
 
-    peer.on("call", call => {
-      const callerId = call.peer.replace("f1nplay-id-", "");
-      if (blockedUsers.includes(callerId)){
-        call.close();
-        return;
-      }
+      // 2. Входящие пакеты в наш ящик
+      const senderId = cleanId(data.from);
+      if (!senderId || senderId === cleanId(myId) || blockedUsers.includes(senderId)) return;
 
-      pendingIncomingCall = call;
-      const callerInfo = chats[callerId] || { nick: "ID: " + callerId, avatar: "" };
-
-      playIncomingRingtone();
-
-      $("inc-call-name").textContent = callerInfo.nick;
-      const isVideoCall = call.metadata && call.metadata.video;
-      $("inc-call-type").textContent = isVideoCall ? "Входящий видеозвонок..." : "Входящий аудиозвонок...";
-      
-      const avEl = $("inc-call-avatar");
-      if (callerInfo.avatar) avEl.innerHTML = `<img src="${callerInfo.avatar}" alt="Avatar">`;
-      else avEl.textContent = callerInfo.nick ? callerInfo.nick[0].toUpperCase() : "?";
-
-      $("modal-incoming-call").hidden = false;
-    });
-  }
-
-  function sendChunked(conn, envelope){
-    const jsonStr = JSON.stringify(envelope);
-    const CHUNK_SIZE = 15000;
-    const total = Math.ceil(jsonStr.length / CHUNK_SIZE);
-    const transferId = Math.random().toString(36).substring(2, 9);
-
-    if (total === 1){
-      conn.send({ type: "direct", data: envelope });
-      return;
-    }
-
-    for (let i = 0; i < total; i++){
-      const chunk = jsonStr.substring(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-      conn.send({
-        type: "chunk",
-        id: transferId,
-        idx: i,
-        total: total,
-        chunk: chunk
-      });
-    }
-  }
-
-  function wireIncomingConnection(senderId, conn){
-    conn.on("open", () => {
-      conn.send({
-        type: "handshake",
-        nick: myNick,
-        uid: myId,
-        avatar: myAvatar,
-        pubKey: ME ? ME.pubB64 : ""
-      });
       setPeerOnline(senderId);
-      flushOutbox(senderId);
+
+      // Рукопожатие (ключи, ник, аватар)
+      if (data.type === "handshake" || data.type === "handshake_ack"){
+        if (data.pubKey) await derivePeerKey(senderId, data.pubKey);
+        upsertChat(senderId, data.nick, data.avatar, chats[senderId]?.lastMsg || "Начало диалога");
+
+        if (data.type === "handshake"){
+          publishSignal(senderId, {
+            type: "handshake_ack",
+            nick: myNick,
+            avatar: myAvatar,
+            pubKey: ME ? ME.pubB64 : ""
+          });
+        }
+        flushOutbox(senderId);
+        return;
+      }
+
+      // Прямое текстовое/стикер/малое сообщение через MQTT (работает даже при строгом NAT)
+      if (data.type === "chat_msg"){
+        await handleIncomingEncryptedMessage(senderId, data.envelope);
+        return;
+      }
+
+      // Сигнализация WebRTC DataChannel
+      if (data.type === "dc_offer"){
+        await handleDataOffer(senderId, data.sdp);
+        return;
+      }
+      if (data.type === "dc_answer"){
+        const entry = rtcPeers[senderId];
+        if (entry && entry.pc) await entry.pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+        return;
+      }
+      if (data.type === "dc_ice"){
+        const entry = rtcPeers[senderId];
+        if (entry && entry.pc && data.candidate){
+          try{ await entry.pc.addIceCandidate(new RTCIceCandidate(data.candidate)); }catch(e){}
+        }
+        return;
+      }
+
+      // Сигнализация Звонков
+      if (data.type === "call_offer"){
+        pendingCallOffer = data;
+        const callerInfo = chats[senderId] || { nick: data.nick || ("ID: " + senderId), avatar: data.avatar || "" };
+        if (data.nick) upsertChat(senderId, data.nick, data.avatar, chats[senderId]?.lastMsg || "Входящий звонок");
+
+        playIncomingRingtone();
+        $("inc-call-name").textContent = callerInfo.nick;
+        $("inc-call-type").textContent = data.video ? "Входящий видеозвонок..." : "Входящий аудиозвонок...";
+        const avEl = $("inc-call-avatar");
+        if (callerInfo.avatar) avEl.innerHTML = `<img src="${callerInfo.avatar}" alt="Avatar">`;
+        else avEl.textContent = callerInfo.nick ? callerInfo.nick[0].toUpperCase() : "?";
+
+        $("modal-incoming-call").hidden = false;
+        return;
+      }
+
+      if (data.type === "call_answer"){
+        if (activeCallPC && data.sdp){
+          await activeCallPC.setRemoteDescription(new RTCSessionDescription(data.sdp));
+        }
+        return;
+      }
+
+      if (data.type === "call_ice"){
+        if (activeCallPC && data.candidate){
+          try{ await activeCallPC.addIceCandidate(new RTCIceCandidate(data.candidate)); }catch(e){}
+        }
+        return;
+      }
+
+      if (data.type === "call_hangup"){
+        cleanUpCall();
+        return;
+      }
     });
+  }
 
-    conn.on("data", async raw => {
-      if (blockedUsers.includes(senderId)) return;
+  // Публикуем оффлайн при закрытии вкладки
+  window.addEventListener("pagehide", () => {
+    if (mqttClient && mqttConnected && myId){
+      mqttClient.publish(`${TOPIC_PREFIX}/presence/${cleanId(myId)}`, JSON.stringify({
+        online: false,
+        ts: Date.now()
+      }), { qos: 0, retain: true });
+    }
+  });
 
-      let data = raw;
+  /* WebRTC DataChannel для больших медиафайлов и кружочков */
+  async function ensureDataChannel(peerId){
+    const id = cleanId(peerId);
+    if (rtcPeers[id] && rtcPeers[id].dc && rtcPeers[id].dc.readyState === "open"){
+      return rtcPeers[id].dc;
+    }
+
+    const pc = new RTCPeerConnection(ICE_CONFIG);
+    const dc = pc.createDataChannel("media", { ordered: true });
+    rtcPeers[id] = { pc, dc };
+
+    wireDataChannel(id, dc);
+
+    pc.onicecandidate = e => {
+      if (e.candidate) publishSignal(id, { type: "dc_ice", candidate: e.candidate });
+    };
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    publishSignal(id, { type: "dc_offer", sdp: offer });
+
+    return dc;
+  }
+
+  async function handleDataOffer(senderId, sdp){
+    const id = cleanId(senderId);
+    const pc = new RTCPeerConnection(ICE_CONFIG);
+    rtcPeers[id] = { pc, dc: null };
+
+    pc.onicecandidate = e => {
+      if (e.candidate) publishSignal(id, { type: "dc_ice", candidate: e.candidate });
+    };
+
+    pc.ondatachannel = e => {
+      rtcPeers[id].dc = e.channel;
+      wireDataChannel(id, e.channel);
+    };
+
+    await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    publishSignal(id, { type: "dc_answer", sdp: answer });
+  }
+
+  function wireDataChannel(senderId, dc){
+    dc.onopen = () => flushOutbox(senderId);
+    dc.onmessage = async ev => {
+      let raw;
+      try{ raw = JSON.parse(ev.data); }catch(e){ return; }
+
       if (raw.type === "chunk"){
         if (!incomingChunks[raw.id]){
           incomingChunks[raw.id] = { total: raw.total, parts: new Array(raw.total) };
@@ -1077,81 +1228,77 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!allReceived) return;
         const fullJson = incomingChunks[raw.id].parts.join("");
         delete incomingChunks[raw.id];
-        try{ data = { type: "direct", data: JSON.parse(fullJson) }; }catch(e){ return; }
+        try{
+          const envelope = JSON.parse(fullJson);
+          await handleIncomingEncryptedMessage(senderId, envelope);
+        }catch(e){}
       }
+    };
+  }
 
-      if (data.type === "direct") data = data.data;
+  function sendChunkedOverDC(dc, envelope){
+    const jsonStr = JSON.stringify(envelope);
+    const CHUNK_SIZE = 15000;
+    const total = Math.ceil(jsonStr.length / CHUNK_SIZE);
+    const transferId = Math.random().toString(36).substring(2, 9);
 
-      if (data.type === "handshake" || data.type === "handshake_ack"){
-        if (data.pubKey) await derivePeerKey(senderId, data.pubKey);
-        setPeerOnline(senderId);
-        upsertChat(senderId, data.nick, data.avatar, chats[senderId]?.lastMsg || "Начало диалога");
+    for (let i = 0; i < total; i++){
+      const chunk = jsonStr.substring(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+      dc.send(JSON.stringify({
+        type: "chunk",
+        id: transferId,
+        idx: i,
+        total: total,
+        chunk: chunk
+      }));
+    }
+  }
 
-        if (data.type === "handshake"){
-          conn.send({
-            type: "handshake_ack",
-            nick: myNick,
-            uid: myId,
-            avatar: myAvatar,
-            pubKey: ME ? ME.pubB64 : ""
-          });
-        }
-        flushOutbox(senderId);
-        return;
-      }
+  async function handleIncomingEncryptedMessage(senderId, envelope){
+    if (envelope.msgId && await dbHasMessage(envelope.msgId)) return;
 
-      if (data.type === "call_hangup"){
-        cleanUpCall();
-        return;
-      }
+    const msg = await decryptData(senderId, envelope);
+    const preview = msg.kind === "text" ? msg.payload : (msg.kind === "voice" ? "Голосовое сообщение" : (msg.kind === "circle" ? "Видеосообщение" : (msg.kind === "file" ? (msg.payload.isImg ? "Фотография" : "Файл") : "[Медиа]")));
+    upsertChat(senderId, chats[senderId]?.nick, chats[senderId]?.avatar, preview);
 
-      try{
-        setPeerOnline(senderId);
-        const msg = await decryptData(senderId, data);
-        const preview = msg.kind === "text" ? msg.payload : (msg.kind === "voice" ? "Голосовое сообщение" : (msg.kind === "circle" ? "Видеосообщение" : (msg.kind === "file" ? (msg.payload.isImg ? "Фотография" : "Файл") : "[Медиа]")));
-        upsertChat(senderId, chats[senderId]?.nick, chats[senderId]?.avatar, preview);
+    const storedMsg = {
+      msgId: envelope.msgId || (senderId + "_" + Date.now() + "_" + Math.random().toString(36).substr(2,4)),
+      chatId: senderId,
+      kind: msg.kind,
+      payload: msg.payload,
+      isMine: false,
+      ts: envelope.ts || Date.now(),
+      pending: false
+    };
 
-        const storedMsg = {
-          msgId: data.msgId || (senderId + "_" + Date.now() + "_" + Math.random().toString(36).substr(2,4)),
-          chatId: senderId,
-          kind: msg.kind,
-          payload: msg.payload,
-          isMine: false,
-          ts: data.ts || Date.now(),
-          pending: false
-        };
+    dbSaveMessage(storedMsg);
 
-        dbSaveMessage(storedMsg);
-
-        if (activeChatId === senderId){
-          appendMessage(storedMsg, false);
-        }
-      }catch(e){}
-    });
-
-    conn.on("close", () => {
-      setPeerOffline(senderId);
-    });
+    if (activeChatId === senderId){
+      appendMessage(storedMsg, false);
+    }
   }
 
   function setPeerOnline(id){
-    if (!chats[id]) chats[id] = { id: cleanId(id) };
-    chats[id].lastSeen = "online";
+    const clean = cleanId(id);
+    if (!chats[clean]) chats[clean] = { id: clean };
+    chats[clean].lastSeen = "online";
     localStorage.setItem("msgr_chats", JSON.stringify(chats));
-    if (activeChatId === id) updateActivePeerStatusText();
+    if (activeChatId === clean) updateActivePeerStatusText();
   }
 
-  function setPeerOffline(id){
-    if (!chats[id]) chats[id] = { id: cleanId(id) };
-    chats[id].lastSeen = Date.now();
+  function setPeerOffline(id, ts){
+    const clean = cleanId(id);
+    if (!chats[clean]) chats[clean] = { id: clean };
+    chats[clean].lastSeen = ts || Date.now();
     localStorage.setItem("msgr_chats", JSON.stringify(chats));
-    if (activeChatId === id) updateActivePeerStatusText();
+    if (activeChatId === clean) updateActivePeerStatusText();
   }
 
   /* Диалоги */
   function upsertChat(id, nick, avatar, lastMsg){
     if (!id) return;
     const cleanUid = cleanId(id);
+    const isNew = !chats[cleanUid];
     chats[cleanUid] = {
       id: cleanUid,
       nick: nick || chats[cleanUid]?.nick || ("ID: " + cleanUid),
@@ -1161,6 +1308,9 @@ document.addEventListener("DOMContentLoaded", () => {
       time: new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})
     };
     localStorage.setItem("msgr_chats", JSON.stringify(chats));
+    if (isNew && mqttClient && mqttConnected){
+      mqttClient.subscribe(`${TOPIC_PREFIX}/presence/${cleanUid}`, { qos: 0 });
+    }
     renderChatsList();
     renderContactsList();
   }
@@ -1236,12 +1386,14 @@ document.addEventListener("DOMContentLoaded", () => {
       appendMessage(m, m.isMine, m.pending);
     });
 
-    let conn = activeConnections[activeChatId];
-    if (!conn || !conn.open){
-      conn = peer.connect(getPeerNamespace(activeChatId), { reliable: true });
-      activeConnections[activeChatId] = conn;
-      wireIncomingConnection(activeChatId, conn);
-    }
+    // Инициируем обмен ключами и P2P-канал
+    publishSignal(activeChatId, {
+      type: "handshake",
+      nick: myNick,
+      avatar: myAvatar,
+      pubKey: ME ? ME.pubB64 : ""
+    });
+    ensureDataChannel(activeChatId).catch(() => {});
   }
 
   function checkContactSafetyBanner(id){
@@ -1262,7 +1414,7 @@ document.addEventListener("DOMContentLoaded", () => {
     else avBox.textContent = nick ? nick[0].toUpperCase() : "?";
   }
 
-  /* Баннер */
+  /* Баннер Добавить / Заблокировать */
   $("btn-banner-add").onclick = () => {
     if (!activeChatId) return;
     if (!contacts.includes(activeChatId)){
@@ -1280,9 +1432,9 @@ document.addEventListener("DOMContentLoaded", () => {
       blockedUsers.push(activeChatId);
       localStorage.setItem("msgr_blocked", JSON.stringify(blockedUsers));
 
-      if (activeConnections[activeChatId]){
-        activeConnections[activeChatId].close();
-        delete activeConnections[activeChatId];
+      if (rtcPeers[activeChatId]){
+        try{ rtcPeers[activeChatId].pc.close(); }catch(e){}
+        delete rtcPeers[activeChatId];
       }
       delete chats[activeChatId];
       localStorage.setItem("msgr_chats", JSON.stringify(chats));
@@ -1310,12 +1462,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("btn-back").onclick = () => { $("sidebar").classList.remove("hide-mobile"); };
 
-  /* Сообщения и оффлайн-очередь */
+  /* Отправка сообщений (Гибрид: текст/стикеры мгновенно по MQTT, тяжелые медиа по P2P + оффлайн очередь) */
   async function sendMessage(kind, payload){
     const targetId = activeChatId;
     const msgId = "msg_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6);
-    const conn = activeConnections[targetId];
-    const isOnline = conn && conn.open;
+    const envelope = await encryptData(targetId, kind, payload);
+    envelope.msgId = msgId;
+
+    const jsonSize = JSON.stringify(envelope).length;
+    const isSmall = jsonSize < 24000; // До 24 КБ уходит мгновенно через MQTT
+
+    let delivered = false;
+    if (isSmall && mqttConnected){
+      delivered = publishSignal(targetId, { type: "chat_msg", envelope });
+    } else if (rtcPeers[targetId] && rtcPeers[targetId].dc && rtcPeers[targetId].dc.readyState === "open"){
+      sendChunkedOverDC(rtcPeers[targetId].dc, envelope);
+      delivered = true;
+    }
 
     const storedMsg = {
       msgId: msgId,
@@ -1324,61 +1487,73 @@ document.addEventListener("DOMContentLoaded", () => {
       payload: payload,
       isMine: true,
       ts: Date.now(),
-      pending: !isOnline
+      pending: !delivered
     };
 
     dbSaveMessage(storedMsg);
-    appendMessage(storedMsg, true, !isOnline);
+    appendMessage(storedMsg, true, !delivered);
 
     const preview = kind === "text" ? payload : (kind === "voice" ? "Голосовое сообщение" : (kind === "circle" ? "Видеосообщение" : (kind === "file" ? (payload.isImg ? "Фотография" : "Файл") : "[Медиа]")));
     upsertChat(targetId, chats[targetId]?.nick, chats[targetId]?.avatar, preview);
 
-    if (isOnline){
-      const envelope = await encryptData(targetId, kind, payload);
-      envelope.msgId = msgId;
-      sendChunked(conn, envelope);
-    } else {
+    if (!delivered){
       if (!outbox[targetId]) outbox[targetId] = [];
       outbox[targetId].push({ kind, payload, msgId });
       localStorage.setItem("msgr_outbox", JSON.stringify(outbox));
+      ensureDataChannel(targetId).catch(() => {});
     }
   }
 
   async function flushOutbox(targetId){
     const queue = outbox[targetId];
-    const conn = activeConnections[targetId];
-    if (!queue || !queue.length || !conn || !conn.open) return;
+    if (!queue || !queue.length) return;
 
-    while (queue.length > 0){
-      const item = queue.shift();
+    const dc = rtcPeers[targetId]?.dc;
+    const dcReady = dc && dc.readyState === "open";
+
+    const remaining = [];
+    for (const item of queue){
       const envelope = await encryptData(targetId, item.kind, item.payload);
       envelope.msgId = item.msgId;
-      sendChunked(conn, envelope);
+      const isSmall = JSON.stringify(envelope).length < 24000;
 
-      const stored = await new Promise(r => {
-        if (!idb) return r(null);
-        const tx = idb.transaction("messages", "readonly");
-        const req = tx.objectStore("messages").get(item.msgId);
-        req.onsuccess = () => r(req.result);
-        req.onerror = () => r(null);
-      });
-      if (stored){
-        stored.pending = false;
-        dbSaveMessage(stored);
-      }
-
-      const el = document.getElementById("meta_" + item.msgId);
-      if (el){
-        const check = el.querySelector(".pending-status");
-        if (check) check.remove();
+      if (isSmall && mqttConnected){
+        publishSignal(targetId, { type: "chat_msg", envelope });
+        markMessageDelivered(item.msgId);
+      } else if (dcReady){
+        sendChunkedOverDC(dc, envelope);
+        markMessageDelivered(item.msgId);
+      } else {
+        remaining.push(item);
       }
     }
+
+    outbox[targetId] = remaining;
     localStorage.setItem("msgr_outbox", JSON.stringify(outbox));
+  }
+
+  async function markMessageDelivered(msgId){
+    const stored = await new Promise(r => {
+      if (!idb) return r(null);
+      const tx = idb.transaction("messages", "readonly");
+      const req = tx.objectStore("messages").get(msgId);
+      req.onsuccess = () => r(req.result);
+      req.onerror = () => r(null);
+    });
+    if (stored){
+      stored.pending = false;
+      dbSaveMessage(stored);
+    }
+    const el = document.getElementById("meta_" + msgId);
+    if (el){
+      const check = el.querySelector(".pending-status");
+      if (check) check.remove();
+    }
   }
 
   function flushOutboxAll(){
     Object.keys(outbox).forEach(id => {
-      if (activeConnections[id] && activeConnections[id].open){
+      if (outbox[id] && outbox[id].length > 0){
         flushOutbox(id);
       }
     });
@@ -1475,7 +1650,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  /* Видео-кружочки с режимом встроенной камеры ноутбука */
+  /* Видео-кружочки + камера ноутбука */
   let circleRec = null, circleChunks = [], circleStream = null, circleTimerInterval = null;
 
   async function startCircleStream(cameraDeviceId = null){
@@ -1484,23 +1659,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     await updateVideoDevices();
 
-    let videoConstraints = true;
-    if (cameraDeviceId){
-      videoConstraints = { deviceId: { exact: cameraDeviceId } };
-    } else {
-      videoConstraints = { facingMode: "user" };
-    }
-
+    let videoConstraints = cameraDeviceId ? { deviceId: { exact: cameraDeviceId } } : { facingMode: "user" };
     try{
-      circleStream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraints,
-        audio: true
-      });
+      circleStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: true });
     }catch(err){
-      // Мягкий откат для ноутбуков, где facingMode: "user" не поддерживается
       circleStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
     }
-
     $("circle-preview").srcObject = circleStream;
   }
 
@@ -1530,7 +1694,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  // Переключение камеры прямо в кружочке (ноутбук / смартфон)
   $("btn-circle-switch-cam").onclick = async () => {
     if (!videoDevicesList.length) await updateVideoDevices();
     if (videoDevicesList.length > 1){
@@ -1597,8 +1760,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  /* ================= 3. ЗВОНКИ (TELEGRAM/WHATSAPP STYLE) ================= */
-  let isVideoCallActive = false;
+  /* ================= 5. ЗВОНКИ (NATIVE WEBRTC + MQTT) ================= */
+  let callPeerId = null;
 
   function startCallTimer(){
     clearInterval(callTimerInterval);
@@ -1613,7 +1776,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function setupCallScreen(peerInfo, withVideo){
-    isVideoCallActive = withVideo;
     $("call-overlay").hidden = false;
     $("call-peer-title").textContent = peerInfo.nick || ("ID: " + peerInfo.id);
     $("call-status-badge").textContent = "Вызов...";
@@ -1633,28 +1795,24 @@ document.addEventListener("DOMContentLoaded", () => {
       $("call-avatar-placeholder").hidden = false;
       $("btn-mute-cam").classList.add("muted");
     }
-
     $("btn-mute-mic").classList.remove("muted");
   }
 
   async function getCallStream(video, deviceId = null){
     let vConstraints = false;
     if (video){
-      if (deviceId) vConstraints = { deviceId: { exact: deviceId } };
-      else vConstraints = { facingMode: "user" };
+      vConstraints = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: "user" };
     }
-
     try{
       return await navigator.mediaDevices.getUserMedia({ audio: true, video: vConstraints });
     }catch(err){
-      // Откат для ноутбуков
       return await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? true : false });
     }
   }
 
   async function startCall(video){
-    const targetPeerId = activeChatId;
-    const peerInfo = chats[targetPeerId] || { nick: "ID: " + targetPeerId, avatar: "" };
+    callPeerId = activeChatId;
+    const peerInfo = chats[callPeerId] || { nick: "ID: " + callPeerId, avatar: "" };
 
     try{
       await updateVideoDevices();
@@ -1662,21 +1820,38 @@ document.addEventListener("DOMContentLoaded", () => {
 
       setupCallScreen(peerInfo, video);
       $("local-video").srcObject = localStream;
-
       playOutgoingRingback();
 
-      activeCall = peer.call(getPeerNamespace(targetPeerId), localStream, {
-        metadata: { video: video, nick: myNick, avatar: myAvatar, uid: myId }
-      });
+      activeCallPC = new RTCPeerConnection(ICE_CONFIG);
+      localStream.getTracks().forEach(track => activeCallPC.addTrack(track, localStream));
 
-      activeCall.on("stream", remStream => {
+      activeCallPC.onicecandidate = e => {
+        if (e.candidate) publishSignal(callPeerId, { type: "call_ice", candidate: e.candidate });
+      };
+
+      activeCallPC.ontrack = e => {
         stopAllSounds();
         startCallTimer();
-        $("remote-video").srcObject = remStream;
+        $("remote-video").srcObject = e.streams[0];
         if (video) $("remote-video").hidden = false;
-      });
+      };
 
-      activeCall.on("close", cleanUpCall);
+      activeCallPC.onconnectionstatechange = () => {
+        if (["disconnected", "failed", "closed"].includes(activeCallPC.connectionState)){
+          cleanUpCall();
+        }
+      };
+
+      const offer = await activeCallPC.createOffer();
+      await activeCallPC.setLocalDescription(offer);
+
+      publishSignal(callPeerId, {
+        type: "call_offer",
+        video: video,
+        nick: myNick,
+        avatar: myAvatar,
+        sdp: offer
+      });
     }catch(e){
       stopAllSounds();
       alert("Не удалось запустить вызов: " + e.message);
@@ -1687,10 +1862,10 @@ document.addEventListener("DOMContentLoaded", () => {
   async function answerCall(withVideo){
     $("modal-incoming-call").hidden = true;
     stopAllSounds();
-    if (!pendingIncomingCall) return;
+    if (!pendingCallOffer) return;
 
-    const callerId = pendingIncomingCall.peer.replace("f1nplay-id-", "");
-    const peerInfo = chats[callerId] || { nick: "ID: " + callerId, avatar: "" };
+    callPeerId = cleanId(pendingCallOffer.from);
+    const peerInfo = chats[callPeerId] || { nick: "ID: " + callPeerId, avatar: "" };
 
     try{
       await updateVideoDevices();
@@ -1699,16 +1874,30 @@ document.addEventListener("DOMContentLoaded", () => {
       setupCallScreen(peerInfo, withVideo);
       $("local-video").srcObject = localStream;
 
-      activeCall = pendingIncomingCall;
-      activeCall.answer(localStream);
+      activeCallPC = new RTCPeerConnection(ICE_CONFIG);
+      localStream.getTracks().forEach(track => activeCallPC.addTrack(track, localStream));
 
-      activeCall.on("stream", remStream => {
+      activeCallPC.onicecandidate = e => {
+        if (e.candidate) publishSignal(callPeerId, { type: "call_ice", candidate: e.candidate });
+      };
+
+      activeCallPC.ontrack = e => {
         startCallTimer();
-        $("remote-video").srcObject = remStream;
+        $("remote-video").srcObject = e.streams[0];
         if (withVideo) $("remote-video").hidden = false;
-      });
+      };
 
-      activeCall.on("close", cleanUpCall);
+      activeCallPC.onconnectionstatechange = () => {
+        if (["disconnected", "failed", "closed"].includes(activeCallPC.connectionState)){
+          cleanUpCall();
+        }
+      };
+
+      await activeCallPC.setRemoteDescription(new RTCSessionDescription(pendingCallOffer.sdp));
+      const answer = await activeCallPC.createAnswer();
+      await activeCallPC.setLocalDescription(answer);
+
+      publishSignal(callPeerId, { type: "call_answer", sdp: answer });
     }catch(e){
       alert("Ошибка доступа к камере/микрофону: " + e.message);
       cleanUpCall();
@@ -1719,8 +1908,8 @@ document.addEventListener("DOMContentLoaded", () => {
     stopAllSounds();
     clearInterval(callTimerInterval);
 
-    if (activeCall){
-      try{ activeCall.close(); }catch(e){}
+    if (activeCallPC){
+      try{ activeCallPC.close(); }catch(e){}
     }
     if (localStream){
       localStream.getTracks().forEach(t => t.stop());
@@ -1731,9 +1920,10 @@ document.addEventListener("DOMContentLoaded", () => {
     $("remote-video").srcObject = null;
     $("local-video").srcObject = null;
 
-    activeCall = null;
+    activeCallPC = null;
     localStream = null;
-    pendingIncomingCall = null;
+    pendingCallOffer = null;
+    callPeerId = null;
   }
 
   $("btn-call-audio").onclick = () => startCall(false);
@@ -1741,23 +1931,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("btn-hangup").onclick = () => {
     playHangupTone();
-    const conn = activeConnections[activeChatId];
-    if (conn && conn.open) conn.send({ type: "call_hangup" });
+    if (callPeerId) publishSignal(callPeerId, { type: "call_hangup" });
     cleanUpCall();
   };
 
   $("btn-inc-accept").onclick = () => {
-    const isVideo = pendingIncomingCall?.metadata?.video || false;
+    const isVideo = pendingCallOffer?.video || false;
     answerCall(isVideo);
   };
 
   $("btn-inc-reject").onclick = () => {
     playHangupTone();
-    if (pendingIncomingCall) pendingIncomingCall.close();
-    const callerId = pendingIncomingCall?.peer.replace("f1nplay-id-", "");
-    if (callerId && activeConnections[callerId]){
-      activeConnections[callerId].send({ type: "call_hangup" });
-    }
+    if (pendingCallOffer?.from) publishSignal(pendingCallOffer.from, { type: "call_hangup" });
     cleanUpCall();
   };
 
@@ -1791,11 +1976,11 @@ document.addEventListener("DOMContentLoaded", () => {
         $("call-avatar-placeholder").hidden = true;
         $("btn-mute-cam").classList.remove("muted");
 
-        if (activeCall && activeCall.peerConnection){
-          const senders = activeCall.peerConnection.getSenders();
+        if (activeCallPC){
+          const senders = activeCallPC.getSenders();
           const videoSender = senders.find(s => s.track && s.track.kind === "video");
           if (videoSender) videoSender.replaceTrack(newVideoTrack);
-          else activeCall.peerConnection.addTrack(newVideoTrack, localStream);
+          else activeCallPC.addTrack(newVideoTrack, localStream);
         }
       }catch(e){
         alert("Не удалось активировать камеру: " + e.message);
@@ -1803,7 +1988,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  // Переключение камеры в звонках (ноутбук / фронтальная / задняя)
   $("btn-flip-cam").onclick = async () => {
     if (!localStream) return;
     await updateVideoDevices();
@@ -1826,14 +2010,12 @@ document.addEventListener("DOMContentLoaded", () => {
       localStream.addTrack(newVideoTrack);
       $("local-video").srcObject = localStream;
 
-      if (activeCall && activeCall.peerConnection){
-        const senders = activeCall.peerConnection.getSenders();
+      if (activeCallPC){
+        const senders = activeCallPC.getSenders();
         const videoSender = senders.find(s => s.track && s.track.kind === "video");
         if (videoSender) videoSender.replaceTrack(newVideoTrack);
       }
-    }catch(e){
-      console.warn("Flip camera error:", e);
-    }
+    }catch(e){}
   };
 
   /* Сканер QR */
@@ -1890,7 +2072,7 @@ document.addEventListener("DOMContentLoaded", () => {
     else startQrScanner();
   };
 
-  /* ================= 4. КНОПКА «+» И СЕКРЕТНЫЙ КЛИКЕР (7 СЕКУНД) ================= */
+  /* ================= 6. КНОПКА «+» И СЕКРЕТНЫЙ КЛИКЕР (7 СЕКУНД) ================= */
   let secretPressTimer = null;
   let secretTriggered = false;
   let secretClicks = parseInt(localStorage.getItem("msgr_secret_clicks") || "0", 10);
@@ -1974,6 +2156,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function renderSettings(){
     $("settings-id-label").textContent = myId;
     $("settings-nick-input").value = myNick;
+    $("settings-broker-select").value = brokerUrl;
     $("settings-avatar-img").src = myAvatar || "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>";
     $("settings-autodelete-select").value = localStorage.getItem("msgr_autodelete_months") || "6";
   }
@@ -1985,6 +2168,12 @@ document.addEventListener("DOMContentLoaded", () => {
       localStorage.setItem("msgr_nick", myNick);
       alert("Имя сохранено!");
     }
+  };
+
+  $("settings-broker-select").onchange = e => {
+    brokerUrl = e.target.value;
+    localStorage.setItem("msgr_broker_url", brokerUrl);
+    setupNetwork();
   };
 
   $("btn-change-avatar").onclick = () => $("settings-avatar-file").click();
@@ -2166,7 +2355,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try{
       await initIDB();
       await initCrypto();
-      setupPeer();
+      setupNetwork();
       renderChatsList();
       renderContactsList();
       renderSettings();
