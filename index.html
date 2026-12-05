@@ -29,7 +29,8 @@
     --accent:#3390ec; --telegram-blue:#2481cc; --accent-ink:#ffffff;
   }
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+button:focus,button:focus-visible,label:focus,.chat-item:focus,.tab-btn:focus,.composer-btn:focus,.icon-btn:focus{outline:none!important;box-shadow:none}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -971,7 +972,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ]
   };
 
-  let rtcPeers = {}; // peerId -> { pc, dc, ready }
+  let rtcPeers = {};
   let activeCallPC = null;
   let pendingCallOffer = null;
   let localStream = null;
@@ -1026,13 +1027,11 @@ document.addEventListener("DOMContentLoaded", () => {
       mqttConnected = true;
       updateNetStatus();
 
-      // Подписываемся на свой входящий ящик и статусы известных чатов
       mqttClient.subscribe(inboxTopic, { qos: 1 });
       Object.keys(chats).forEach(id => {
         mqttClient.subscribe(`${TOPIC_PREFIX}/presence/${cleanId(id)}`, { qos: 0 });
       });
 
-      // Публикуем свой онлайн-статус
       mqttClient.publish(presenceTopic, JSON.stringify({
         online: true,
         ts: Date.now(),
@@ -1061,7 +1060,6 @@ document.addEventListener("DOMContentLoaded", () => {
       let data;
       try{ data = JSON.parse(msgStr); }catch(e){ return; }
 
-      // 1. Обновление статуса присутствия собеседника
       if (topic.startsWith(`${TOPIC_PREFIX}/presence/`)){
         const peerId = topic.split("/").pop();
         if (peerId === cleanId(myId)) return;
@@ -1074,13 +1072,11 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      // 2. Входящие пакеты в наш ящик
       const senderId = cleanId(data.from);
       if (!senderId || senderId === cleanId(myId) || blockedUsers.includes(senderId)) return;
 
       setPeerOnline(senderId);
 
-      // Рукопожатие (ключи, ник, аватар)
       if (data.type === "handshake" || data.type === "handshake_ack"){
         if (data.pubKey) await derivePeerKey(senderId, data.pubKey);
         upsertChat(senderId, data.nick, data.avatar, chats[senderId]?.lastMsg || "Начало диалога");
@@ -1097,13 +1093,11 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      // Прямое текстовое/стикер/малое сообщение через MQTT (работает даже при строгом NAT)
       if (data.type === "chat_msg"){
         await handleIncomingEncryptedMessage(senderId, data.envelope);
         return;
       }
 
-      // Сигнализация WebRTC DataChannel
       if (data.type === "dc_offer"){
         await handleDataOffer(senderId, data.sdp);
         return;
@@ -1121,7 +1115,6 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      // Сигнализация Звонков
       if (data.type === "call_offer"){
         pendingCallOffer = data;
         const callerInfo = chats[senderId] || { nick: data.nick || ("ID: " + senderId), avatar: data.avatar || "" };
@@ -1159,7 +1152,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Публикуем оффлайн при закрытии вкладки
   window.addEventListener("pagehide", () => {
     if (mqttClient && mqttConnected && myId){
       mqttClient.publish(`${TOPIC_PREFIX}/presence/${cleanId(myId)}`, JSON.stringify({
@@ -1169,7 +1161,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  /* WebRTC DataChannel для больших медиафайлов и кружочков */
   async function ensureDataChannel(peerId){
     const id = cleanId(peerId);
     if (rtcPeers[id] && rtcPeers[id].dc && rtcPeers[id].dc.readyState === "open"){
@@ -1386,7 +1377,6 @@ document.addEventListener("DOMContentLoaded", () => {
       appendMessage(m, m.isMine, m.pending);
     });
 
-    // Инициируем обмен ключами и P2P-канал
     publishSignal(activeChatId, {
       type: "handshake",
       nick: myNick,
@@ -1462,7 +1452,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("btn-back").onclick = () => { $("sidebar").classList.remove("hide-mobile"); };
 
-  /* Отправка сообщений (Гибрид: текст/стикеры мгновенно по MQTT, тяжелые медиа по P2P + оффлайн очередь) */
+  /* Отправка сообщений */
   async function sendMessage(kind, payload){
     const targetId = activeChatId;
     const msgId = "msg_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6);
@@ -1470,7 +1460,7 @@ document.addEventListener("DOMContentLoaded", () => {
     envelope.msgId = msgId;
 
     const jsonSize = JSON.stringify(envelope).length;
-    const isSmall = jsonSize < 24000; // До 24 КБ уходит мгновенно через MQTT
+    const isSmall = jsonSize < 24000;
 
     let delivered = false;
     if (isSmall && mqttConnected){
