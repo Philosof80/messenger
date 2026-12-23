@@ -91,7 +91,7 @@ button,input,textarea,select{font:inherit;color:inherit}
   #sidebar{width:100%;position:absolute;inset:0;z-index:20;transition:transform .25s ease}
   #sidebar.hide-mobile{transform:translateX(-100%)}
 }
-.sidebar-header{padding:14px 18px 10px;display:flex;align-items:center;justify-content:space-between}
+.sidebar-header{padding:calc(14px + env(safe-area-inset-top,0px)) 18px 10px;display:flex;align-items:center;justify-content:space-between}
 .sidebar-header h2{margin:0;font-size:19px;font-weight:600}
 #status-text{font-size:12px;font-weight:600;color:var(--danger)}
 
@@ -183,9 +183,10 @@ button,input,textarea,select{font:inherit;color:inherit}
 .btn-sm-block{background:var(--danger);color:#fff}
 
 #active-chat-container{flex:1;display:flex;flex-direction:column;height:100%}
-#chat-header{height:60px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--surface);display:flex;align-items:center;gap:12px;flex:none}
-#btn-back{display:none;background:none;border:none;font-size:20px;cursor:pointer;padding:6px;color:var(--muted)}
-@media (max-width:768px){#btn-back{display:block}}
+#chat-header{min-height:60px;padding:env(safe-area-inset-top,0px) 12px 0;border-bottom:1px solid var(--line);background:var(--surface);display:flex;align-items:center;gap:10px;flex:none}
+#btn-back{display:none;background:none;border:none;cursor:pointer;width:38px;height:38px;border-radius:50%;color:var(--ink);align-items:center;justify-content:center;flex-shrink:0;padding:0;transition:background .15s}
+#btn-back:active{background:var(--surface-2)}
+@media (max-width:768px){#btn-back{display:flex}}
 .peer-details{flex:1;min-width:0;cursor:pointer}
 .peer-details b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .peer-details span{font-size:12px;color:var(--muted);transition:color .2s}
@@ -364,8 +365,8 @@ button,input,textarea,select{font:inherit;color:inherit}
 /* Панель подписчика канала */
 #channel-subscriber-bar{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding:10px 16px;background:var(--surface);border-top:1px solid var(--line);
-  min-height:54px;
+  padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line);
+  min-height:54px;flex:none;
 }
 
 /* Панель смайликов и стикеров */
@@ -868,7 +869,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 
     <div id="active-chat-container" hidden>
       <div id="chat-header">
-        <button id="btn-back" style="display:none;align-items:center;justify-content:center"><svg class="svg-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+        <button type="button" id="btn-back" title="Назад к списку чатов" aria-label="Назад"><svg class="svg-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
         <div class="chat-avatar" id="header-peer-avatar" style="width:40px;height:40px;font-size:14px">?</div>
         <div class="peer-details" id="header-peer-clickable" title="Нажмите, чтобы открыть настройки и описание">
           <b id="chat-peer-name">Собеседник</b>
@@ -3006,7 +3007,11 @@ document.addEventListener("DOMContentLoaded", () => {
     renderChatsList();
   }
 
-  $("btn-back").onclick = () => { $("sidebar").classList.remove("hide-mobile"); };
+  $("btn-back").onclick = () => {
+    const pop = $("stickers-popover");
+    if (pop) pop.hidden = true;
+    $("sidebar").classList.remove("hide-mobile");
+  };
 
   /* ================= 6. ОТПРАВКА СООБЩЕНИЙ, РЕАКЦИЙ И КОММЕНТАРИЕВ КАНАЛА ================= */
   async function sendMessage(kind, payload){
