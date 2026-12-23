@@ -808,8 +808,11 @@ button,input,textarea,select{font:inherit;color:inherit}
             <div class="card-title">Канал связи (работает без VPN)</div>
             <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Если один узел перегружен, выберите резервный:</p>
             <select class="input-text" id="settings-broker-select">
-              <option value="wss://broker.emqx.io:8084/mqtt">Основной узел (EMQX)</option>
-              <option value="wss://broker.hivemq.com:8884/mqtt">Резервный узел (HiveMQ)</option>
+              <option value="wss://broker.emqx.io:8084/mqtt">Канал 1 — EMQX (основной)</option>
+              <option value="wss://broker.hivemq.com:8884/mqtt">Канал 2 — HiveMQ (резервный)</option>
+              <option value="wss://test.mosquitto.org:8081/mqtt">Канал 3 — Mosquitto (Европа)</option>
+              <option value="wss://mqtt.eclipseprojects.io:443/mqtt">Канал 4 — Eclipse Projects (порт 443)</option>
+              <option value="wss://broker-cn.emqx.io:8084/mqtt">Канал 5 — EMQX (Азия)</option>
             </select>
           </div>
 
@@ -1073,7 +1076,9 @@ button,input,textarea,select{font:inherit;color:inherit}
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
           <button class="btn-primary" id="btn-info-clear-history" style="background:var(--surface);border:1px solid var(--line);color:var(--ink);margin-top:0;padding:9px;font-size:13.5px">Очистить историю сообщений</button>
+          <button class="btn-primary" id="btn-info-delete-chat" style="background:var(--surface);border:1px solid var(--line);color:var(--warn);margin-top:0;padding:9px;font-size:13.5px;display:none">Удалить чат</button>
           <button class="btn-primary" id="btn-info-toggle-block" style="background:var(--surface);border:1px solid var(--line);color:var(--danger);margin-top:0;padding:9px;font-size:13.5px;display:none">Заблокировать контакт</button>
+          <button class="btn-primary" id="btn-info-delete-contact" style="background:var(--danger);color:#fff;margin-top:0;padding:9px;font-size:13.5px;display:none">Удалить контакт</button>
         </div>
       </div>
 
@@ -1346,26 +1351,109 @@ document.addEventListener("DOMContentLoaded", () => {
   let swRegistration = null;
   let deferredInstallPrompt = null;
 
+  function drawMessengerIconPng(size, maskable){
+    try{
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext("2d");
+
+      const grad = ctx.createLinearGradient(0, 0, size, size);
+      grad.addColorStop(0, "#2481cc");
+      grad.addColorStop(1, "#5b6cf9");
+      ctx.fillStyle = grad;
+
+      if (maskable){
+        // Полный квадрат без прозрачных углов для адаптивных иконок Android (без увеличения и обрезки)
+        ctx.fillRect(0, 0, size, size);
+      } else {
+        // Скруглённый квадрат для ПК и обычных ярлыков
+        const r = size * 0.22;
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(size - r, 0);
+        ctx.quadraticCurveTo(size, 0, size, r);
+        ctx.lineTo(size, size - r);
+        ctx.quadraticCurveTo(size, size, size - r, size);
+        ctx.lineTo(r, size);
+        ctx.quadraticCurveTo(0, size, 0, size - r);
+        ctx.lineTo(0, r);
+        ctx.quadraticCurveTo(0, 0, r, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Для maskable иконки уменьшаем внутренний значок в безопасную зону (60%), чтобы он не растягивался
+      const scale = maskable ? (size / 512) * 0.62 : (size / 512) * 0.78;
+      const offset = (size - 512 * scale) / 2;
+
+      ctx.save();
+      ctx.translate(offset, offset);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = "#ffffff";
+
+      // Контур облачка сообщения (ровно по центру)
+      ctx.beginPath();
+      const bx = 96, by = 148, bw = 320, bh = 208, br = 36;
+      ctx.moveTo(bx + br, by);
+      ctx.lineTo(bx + bw - br, by);
+      ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + br);
+      ctx.lineTo(bx + bw, by + bh - br);
+      ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - br, by + bh);
+      ctx.lineTo(bx + 124, by + bh);
+      ctx.lineTo(bx + 54, by + bh + 54);
+      ctx.lineTo(bx + 62, by + bh);
+      ctx.lineTo(bx + br, by + bh);
+      ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - br);
+      ctx.lineTo(bx, by + br);
+      ctx.quadraticCurveTo(bx, by, bx + br, by);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      return c.toDataURL("image/png");
+    }catch(e){
+      return null;
+    }
+  }
+
   function setupDynamicPWA(){
-    // Генерируем SVG-иконку и динамический Web App Manifest, чтобы телефон мог установить сайт на домашний экран как приложение
-    const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2481cc"/><stop offset="100%" stop-color="#5b6cf9"/></linearGradient></defs><rect width="512" height="512" rx="115" fill="url(#g)"/><path d="M128 160h256a32 32 0 0 1 32 32v144a32 32 0 0 1-32 32H212l-68 52v-52h-16a32 32 0 0 1-32-32V192a32 32 0 0 1 32-32z" fill="#fff"/></svg>`;
-    const iconUrl = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(iconSvg)));
+    const iconSvgAny = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2481cc"/><stop offset="100%" stop-color="#5b6cf9"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#g)"/><g transform="translate(56,56) scale(0.78)"><path d="M132 148h248a36 36 0 0 1 36 36v136a36 36 0 0 1-36 36H220l-70 54 8-54h-26a36 36 0 0 1-36-36V184a36 36 0 0 1 36-36z" fill="#fff"/></g></svg>`;
+    const fallbackAnyUrl = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(iconSvgAny)));
+
+    const pngAny192 = drawMessengerIconPng(192, false) || fallbackAnyUrl;
+    const pngAny512 = drawMessengerIconPng(512, false) || fallbackAnyUrl;
+    const pngMask192 = drawMessengerIconPng(192, true) || pngAny192;
+    const pngMask512 = drawMessengerIconPng(512, true) || pngAny512;
+
+    const iconTypeAny = pngAny512.startsWith("data:image/png") ? "image/png" : "image/svg+xml";
+    const iconTypeMask = pngMask512.startsWith("data:image/png") ? "image/png" : "image/svg+xml";
+
+    const favicon = document.createElement("link");
+    favicon.rel = "icon";
+    favicon.type = iconTypeAny;
+    favicon.href = pngAny192;
+    document.head.appendChild(favicon);
 
     const appleIcon = document.createElement("link");
     appleIcon.rel = "apple-touch-icon";
-    appleIcon.href = iconUrl;
+    appleIcon.sizes = "180x180";
+    appleIcon.href = pngMask192;
     document.head.appendChild(appleIcon);
 
     const manifestObj = {
       name: "Messenger by F1nPlay",
       short_name: "Messenger",
-      start_url: location.href,
+      start_url: "./",
+      scope: "./",
       display: "standalone",
       background_color: "#0e1621",
       theme_color: "#17212b",
       icons: [
-        { src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
-        { src: iconUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+        { src: pngAny192, sizes: "192x192", type: iconTypeAny, purpose: "any" },
+        { src: pngAny512, sizes: "512x512", type: iconTypeAny, purpose: "any" },
+        { src: pngMask192, sizes: "192x192", type: iconTypeMask, purpose: "maskable" },
+        { src: pngMask512, sizes: "512x512", type: iconTypeMask, purpose: "maskable" }
       ]
     };
     const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
@@ -2565,6 +2653,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const preview = getPreviewLabel(msg);
     const senderName = chats[senderId]?.nick || ("ID: " + senderId);
     upsertPrivateChat(senderId, senderName, chats[senderId]?.avatar, preview);
+    if (chats[senderId]){
+      chats[senderId].hiddenInChats = false;
+      localStorage.setItem("msgr_chats", JSON.stringify(chats));
+      renderChatsList();
+    }
 
     const storedMsg = {
       msgId: envelope.msgId || (senderId + "_" + Date.now() + "_" + Math.random().toString(36).substr(2,4)),
@@ -2663,7 +2756,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const box = $("chats-list");
     if (!box) return;
     box.innerHTML = "";
-    let list = Object.values(chats);
+    let list = Object.values(chats).filter(c => !c.hiddenInChats);
 
     if (activeFolder !== "all"){
       list = list.filter(c => (c.type || "private") === activeFolder);
@@ -2805,10 +2898,12 @@ document.addEventListener("DOMContentLoaded", () => {
   function checkContactSafetyBanner(c){
     const banner = $("contact-safety-banner");
     if (!banner) return;
-    if ((c.type || "private") !== "private" || contacts.includes(c.id) || c.id === cleanId(myId)){
+    if ((c.type || "private") !== "private" || c.id === cleanId(myId)){
       banner.hidden = true;
-    } else {
+    } else if (!contacts.includes(c.id) || c.forceStranger){
       banner.hidden = false;
+    } else {
+      banner.hidden = true;
     }
   }
 
@@ -2856,6 +2951,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!contacts.includes(activeChatId)){
       contacts.push(activeChatId);
       localStorage.setItem("msgr_contacts", JSON.stringify(contacts));
+    }
+    if (chats[activeChatId]){
+      chats[activeChatId].forceStranger = false;
+      chats[activeChatId].hiddenInChats = false;
+      localStorage.setItem("msgr_chats", JSON.stringify(chats));
     }
     $("contact-safety-banner").hidden = true;
     renderContactsList();
@@ -2974,6 +3074,7 @@ document.addEventListener("DOMContentLoaded", () => {
     appendMessage(storedMsg, true, !delivered);
 
     const preview = getPreviewLabel({ kind, payload });
+    chats[targetId].hiddenInChats = false;
     chats[targetId].lastMsg = preview;
     chats[targetId].time = new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
     localStorage.setItem("msgr_chats", JSON.stringify(chats));
@@ -4160,13 +4261,19 @@ document.addEventListener("DOMContentLoaded", () => {
     $("toggle-info-pin-chat").checked = !!c.pinned;
     const aliasRow = $("info-local-alias-row");
     const blockBtn = $("btn-info-toggle-block");
+    const deleteChatBtn = $("btn-info-delete-chat");
+    const deleteContactBtn = $("btn-info-delete-contact");
     if (type === "private"){
       aliasRow.hidden = false;
       $("info-local-alias-input").value = c.localAlias || "";
+      deleteChatBtn.style.display = "block";
+      deleteContactBtn.style.display = "block";
       blockBtn.style.display = "block";
       blockBtn.textContent = blockedUsers.includes(c.id) ? "Разблокировать контакт" : "Заблокировать контакт";
     } else {
       aliasRow.hidden = true;
+      deleteChatBtn.style.display = "none";
+      deleteContactBtn.style.display = "none";
       blockBtn.style.display = "none";
     }
 
@@ -4357,6 +4464,46 @@ document.addEventListener("DOMContentLoaded", () => {
       renderBlockedList();
       alert("Контакт заблокирован.");
     }
+  };
+
+  /* Удалить чат: скрыть из списка чатов, очистить переписку, оставить в контактах с плашкой «Добавить в контакты / Заблокировать» */
+  $("btn-info-delete-chat").onclick = () => {
+    if (!activeChatId || !chats[activeChatId]) return;
+    if (!confirm("Удалить этот чат? Переписка будет очищена, чат скроется из списка, но останется в контактах как незнакомый.")) return;
+
+    const targetId = activeChatId;
+    dbDeleteChatMessages(targetId);
+    chats[targetId].hiddenInChats = true;
+    chats[targetId].forceStranger = true;
+    chats[targetId].pinned = false;
+    chats[targetId].lastMsg = "";
+    localStorage.setItem("msgr_chats", JSON.stringify(chats));
+    publishMySyncState();
+
+    returnToChatList();
+    renderContactsList();
+    alert("Чат удалён из списка.");
+  };
+
+  /* Удалить контакт полностью */
+  $("btn-info-delete-contact").onclick = () => {
+    if (!activeChatId) return;
+    const c = chats[activeChatId];
+    const name = c?.nick || ("ID: " + activeChatId);
+    if (!confirm(`Удалить контакт «${name}» полностью? Он пропадёт и из контактов, и из чатов вместе с историей сообщений.`)) return;
+
+    const targetId = activeChatId;
+    unsubscribeFromChatTopics(targetId, "private");
+    dbDeleteChatMessages(targetId);
+    contacts = contacts.filter(id => id !== targetId);
+    localStorage.setItem("msgr_contacts", JSON.stringify(contacts));
+    delete chats[targetId];
+    localStorage.setItem("msgr_chats", JSON.stringify(chats));
+    publishMySyncState();
+
+    returnToChatList();
+    renderContactsList();
+    alert("Контакт полностью удалён.");
   };
 
   /* Полное удаление канала или группы владельцем */
