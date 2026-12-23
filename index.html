@@ -1541,6 +1541,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let mqttClient = null;
   let mqttConnected = false;
+  let isNewRegistration = false;
 
   function updateNetStatus(){
     const el = $("status-text");
@@ -1748,6 +1749,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }), { qos: 1, retain: true });
   }
 
+  function publishMySyncState(){
+    if (!mqttClient || !mqttConnected || !myId) return;
+    mqttClient.publish(`${TOPIC_PREFIX}/user_sync/${cleanId(myId)}`, JSON.stringify({
+      contacts: contacts,
+      chats: chats,
+      updatedAt: Date.now()
+    }), { qos: 1, retain: true });
+  }
+
   function subscribeToChatTopics(id, type){
     if (!mqttClient || !mqttConnected) return;
     const clean = cleanId(id);
@@ -1805,7 +1815,7 @@ document.addEventListener("DOMContentLoaded", () => {
           cleanupTopics();
           resolve({ found: false, reason: "not_found" });
         }
-      }, 2800);
+      }, 6000);
 
       pendingLookup = {
         targetId: clean,
@@ -1868,7 +1878,18 @@ document.addEventListener("DOMContentLoaded", () => {
         nick: myNick
       }), { qos: 1, retain: true });
 
-      publishMyDirectoryCard();
+      const myDirTopic = `${TOPIC_PREFIX}/user_dir/${cleanId(myId)}`;
+      const mySyncTopic = `${TOPIC_PREFIX}/user_sync/${cleanId(myId)}`;
+      mqttClient.subscribe(myDirTopic, { qos: 1 });
+      mqttClient.subscribe(mySyncTopic, { qos: 1 });
+
+      if (isNewRegistration || !myNick.startsWith("Пользователь ")){
+        if (isNewRegistration){
+          publishMyDirectoryCard();
+          publishMySyncState();
+          isNewRegistration = false;
+        }
+      }
       flushOutboxAll();
     });
 
@@ -1892,10 +1913,43 @@ document.addEventListener("DOMContentLoaded", () => {
       let data;
       try{ data = JSON.parse(msgStr); }catch(e){ return; }
 
+      // 0a. Синхронизация контактов и чатов между устройствами одного аккаунта
+      if (topic === `${TOPIC_PREFIX}/user_sync/${cleanId(myId)}` && data){
+        if (Array.isArray(data.contacts)){
+          contacts = Array.from(new Set([...contacts, ...data.contacts]));
+          localStorage.setItem("msgr_contacts", JSON.stringify(contacts));
+        }
+        if (data.chats && typeof data.chats === "object"){
+          chats = { ...data.chats, ...chats };
+          localStorage.setItem("msgr_chats", JSON.stringify(chats));
+          Object.values(chats).forEach(c => subscribeToChatTopics(c.id, c.type || "private"));
+        }
+        renderChatsList();
+        renderContactsList();
+        return;
+      }
+
       // 0. Карточка пользователя в каталоге
       if (topic.startsWith(`${TOPIC_PREFIX}/user_dir/`)){
         const uid = cleanId(topic.split("/").pop());
-        if (!uid || uid === cleanId(myId)) return;
+        if (!uid) return;
+
+        // Загрузка собственного профиля с сервера при входе с нового устройства
+        if (uid === cleanId(myId)){
+          if (data && data.exists){
+            if (!localStorage.getItem("msgr_profile_synced") || myNick.startsWith("Пользователь ")){
+              myNick = data.nick || myNick;
+              myBio = data.bio !== undefined ? data.bio : myBio;
+              myAvatar = data.avatar !== undefined ? data.avatar : myAvatar;
+              localStorage.setItem("msgr_nick", myNick);
+              localStorage.setItem("msgr_bio", myBio);
+              localStorage.setItem("msgr_avatar", myAvatar);
+              localStorage.setItem("msgr_profile_synced", "1");
+              renderSettings();
+            }
+          }
+          return;
+        }
 
         if (data && data.exists){
           if (pendingLookup && pendingLookup.targetId === uid && pendingLookup.mode === "contact"){
@@ -2604,6 +2658,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     $("contact-safety-banner").hidden = true;
     renderContactsList();
+    publishMySyncState();
     alert("Контакт добавлен!");
   };
 
@@ -3616,6 +3671,7 @@ document.addEventListener("DOMContentLoaded", () => {
         localStorage.setItem("msgr_contacts", JSON.stringify(contacts));
         renderContactsList();
       }
+      publishMySyncState();
       openChat(id);
     } else {
       const meta = result.meta || {};
@@ -3639,6 +3695,7 @@ document.addEventListener("DOMContentLoaded", () => {
       localStorage.setItem("msgr_chats", JSON.stringify(chats));
       subscribeToChatTopics(id, rType);
       publishRoomEvent(id, { type: "channel_sub" }, false);
+      publishMySyncState();
       renderChatsList();
       openChat(id);
     }
@@ -3801,6 +3858,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     $("modal-create-group").hidden = true;
+    publishMySyncState();
     renderChatsList();
     openChat(groupId);
   };
@@ -3863,6 +3921,7 @@ document.addEventListener("DOMContentLoaded", () => {
     publishRoomMeta(channelId);
 
     $("modal-create-channel").hidden = true;
+    publishMySyncState();
     renderChatsList();
     openChat(channelId);
   };
@@ -4025,6 +4084,7 @@ document.addEventListener("DOMContentLoaded", () => {
     dbDeleteChatMessages(targetRoomId);
     delete chats[targetRoomId];
     localStorage.setItem("msgr_chats", JSON.stringify(chats));
+    publishMySyncState();
 
     $("modal-chat-info").hidden = true;
     $("active-chat-container").hidden = true;
@@ -4280,6 +4340,8 @@ document.addEventListener("DOMContentLoaded", () => {
     localStorage.setItem("msgr_avatar", myAvatar);
     localStorage.setItem("msgr_pass_hash", myPassHash);
     localStorage.setItem("msgr_last_active", Date.now().toString());
+    localStorage.setItem("msgr_profile_synced", "1");
+    isNewRegistration = true;
 
     alert("Ваш аккаунт создан!\nВаш 7-значный ID: " + myId + "\nЗапомните его и пароль для входа.");
 
