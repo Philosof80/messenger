@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 
 <!-- Библиотеки с быстрого CDN jsdelivr (работает без VPN) -->
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';document.head.appendChild(s);"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
@@ -1849,18 +1849,41 @@ document.addEventListener("DOMContentLoaded", () => {
   let mqttConnected = false;
   let isNewRegistration = false;
 
-  function updateNetStatus(){
+  let lastMqttError = "";
+  function updateNetStatus(customText, customColor){
     const el = $("status-text");
+    if (!el) return;
+    if (customText){
+      el.textContent = customText;
+      el.style.color = customColor || "var(--warn)";
+      return;
+    }
     if (!navigator.onLine){
       el.textContent = "Интернета нет";
       el.style.color = "var(--danger)";
     } else if (mqttConnected){
       el.textContent = "Интернет есть";
       el.style.color = "var(--ok)";
+    } else if (typeof mqtt === "undefined"){
+      el.textContent = "Блок CDN (нажми)";
+      el.style.color = "var(--danger)";
+    } else if (lastMqttError){
+      el.textContent = lastMqttError;
+      el.style.color = "var(--warn)";
     } else {
       el.textContent = "Подключение...";
       el.style.color = "var(--warn)";
     }
+  }
+  const _statusEl = $("status-text");
+  if (_statusEl){
+    _statusEl.style.cursor = "pointer";
+    _statusEl.title = "Нажмите для переподключения";
+    _statusEl.onclick = () => {
+      lastMqttError = "";
+      updateNetStatus("Переподключение...", "var(--warn)");
+      setupNetwork();
+    };
   }
   window.addEventListener("online", updateNetStatus);
   window.addEventListener("offline", updateNetStatus);
@@ -2213,32 +2236,53 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  let mqttWaitRetries = 0;
   function setupNetwork(){
     if (!myId) return;
+    if (typeof mqtt === "undefined"){
+      mqttWaitRetries++;
+      updateNetStatus("Загрузка сети...", "var(--warn)");
+      if (mqttWaitRetries <= 15){
+        setTimeout(setupNetwork, 800);
+      } else {
+        updateNetStatus("Нет доступа к CDN", "var(--danger)");
+      }
+      return;
+    }
+    mqttWaitRetries = 0;
+
     if (mqttClient){
       try{ mqttClient.end(true); }catch(e){}
+      mqttClient = null;
     }
 
     const clientId = `f1n_${cleanId(myId)}_${Math.random().toString(36).slice(2, 7)}`;
     const presenceTopic = `${TOPIC_PREFIX}/presence/${cleanId(myId)}`;
     const inboxTopic = `${TOPIC_PREFIX}/inbox/${cleanId(myId)}`;
 
-    mqttClient = mqtt.connect(brokerUrl, {
-      clientId,
-      clean: true,
-      connectTimeout: 8000,
-      reconnectPeriod: 3000,
-      keepalive: 25,
-      will: {
-        topic: presenceTopic,
-        payload: JSON.stringify({ online: false, ts: Date.now() }),
-        qos: 1,
-        retain: true
-      }
-    });
+    try{
+      mqttClient = mqtt.connect(brokerUrl, {
+        clientId,
+        clean: true,
+        connectTimeout: 10000,
+        reconnectPeriod: 3000,
+        keepalive: 25,
+        will: {
+          topic: presenceTopic,
+          payload: JSON.stringify({ online: false, ts: Date.now() }),
+          qos: 1,
+          retain: true
+        }
+      });
+    }catch(err){
+      lastMqttError = "Ошибка канала";
+      updateNetStatus();
+      return;
+    }
 
     mqttClient.on("connect", () => {
       mqttConnected = true;
+      lastMqttError = "";
       updateNetStatus();
 
       mqttClient.subscribe(inboxTopic, { qos: 1 });
@@ -2286,7 +2330,8 @@ document.addEventListener("DOMContentLoaded", () => {
       updateNetStatus();
     });
 
-    mqttClient.on("error", () => {
+    mqttClient.on("error", (err) => {
+      lastMqttError = "Сбой канала (нажми)";
       updateNetStatus();
     });
 
@@ -2320,9 +2365,15 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (data.chats && typeof data.chats === "object"){
           chats = { ...data.chats, ...chats };
-          localStorage.setItem("msgr_chats", JSON.stringify(chats));
-          Object.values(chats).forEach(c => subscribeToChatTopics(c.id, c.type || "private"));
         }
+        contacts.forEach(cid => {
+          const clean = cleanId(cid);
+          if (clean && clean !== cleanId(myId) && !chats[clean]){
+            chats[clean] = { id: clean, type: "private", nick: "ID: " + clean, lastMsg: "", lastSeen: Date.now() };
+          }
+        });
+        localStorage.setItem("msgr_chats", JSON.stringify(chats));
+        Object.values(chats).forEach(c => subscribeToChatTopics(c.id, c.type || "private"));
         if (data.updatedAt){
           lastSyncAt = Math.max(lastSyncAt, data.updatedAt);
           localStorage.setItem("msgr_last_sync_at", String(lastSyncAt));
@@ -4093,6 +4144,7 @@ document.addEventListener("DOMContentLoaded", () => {
         contacts.push(id);
         localStorage.setItem("msgr_contacts", JSON.stringify(contacts));
         renderContactsList();
+        publishMySyncState(false);
       }
       $("modal-new-chat").hidden = true;
       openChat(id);
