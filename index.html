@@ -112,6 +112,8 @@ button,input,textarea,select{font:inherit;color:inherit}
 
 .chat-item{display:flex;align-items:center;gap:12px;padding:11px 16px;cursor:pointer;border-bottom:1px solid var(--line);transition:background .15s}
 .chat-item:hover,.chat-item.active-row{background:var(--surface-2)}
+.chat-avatar-wrap{position:relative;flex:none;display:flex;align-items:center;justify-content:center}
+.unread-badge{position:absolute;right:-3px;bottom:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--brand-blue);color:#fff;font-size:11px;font-weight:600;line-height:1;display:flex;align-items:center;justify-content:center;border:2px solid var(--surface);box-shadow:0 2px 6px rgba(0,0,0,0.28);font-family:var(--mono);z-index:2}
 .chat-avatar{width:48px;height:48px;border-radius:50%;background:var(--surface-2);flex:none;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:17px;overflow:hidden;color:var(--brand-blue);position:relative}
 .chat-avatar img{width:100%;height:100%;object-fit:cover}
 .chat-meta{flex:1;min-width:0}
@@ -616,7 +618,7 @@ button,input,textarea,select{font:inherit;color:inherit}
     <!-- Папки чатов -->
     <div class="folder-bar" id="chat-folders-bar">
       <button class="folder-pill active" data-folder="all">Все</button>
-      <button class="folder-pill" data-folder="private">Личные</button>
+      <button class="folder-pill" data-folder="unread">Новые</button>
       <button class="folder-pill" data-folder="group">Группы</button>
       <button class="folder-pill" data-folder="channel">Каналы</button>
     </div>
@@ -2105,8 +2107,18 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && autoSyncEnabled && mqttConnected && myId){
-      triggerPullSync(false);
+    if (!document.hidden){
+      if (activeChatId && chats[activeChatId] && chats[activeChatId].unreadCount){
+        const isViewing = window.innerWidth > 768 || $("sidebar").classList.contains("hide-mobile");
+        if (isViewing){
+          chats[activeChatId].unreadCount = 0;
+          localStorage.setItem("msgr_chats", JSON.stringify(chats));
+          renderChatsList();
+        }
+      }
+      if (autoSyncEnabled && mqttConnected && myId){
+        triggerPullSync(false);
+      }
     }
   });
   window.addEventListener("online", () => {
@@ -2749,6 +2761,10 @@ document.addEventListener("DOMContentLoaded", () => {
     upsertPrivateChat(senderId, senderName, chats[senderId]?.avatar, preview);
     if (chats[senderId]){
       chats[senderId].hiddenInChats = false;
+      const isViewing = (activeChatId === senderId) && !document.hidden && (window.innerWidth > 768 || $("sidebar").classList.contains("hide-mobile"));
+      if (!isViewing){
+        chats[senderId].unreadCount = (chats[senderId].unreadCount || 0) + 1;
+      }
       localStorage.setItem("msgr_chats", JSON.stringify(chats));
       renderChatsList();
     }
@@ -2782,6 +2798,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     chats[roomId].lastMsg = preview;
     chats[roomId].time = new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+    const isViewingRoom = (activeChatId === roomId) && !document.hidden && (window.innerWidth > 768 || $("sidebar").classList.contains("hide-mobile"));
+    if (!isViewingRoom){
+      chats[roomId].unreadCount = (chats[roomId].unreadCount || 0) + 1;
+    }
     localStorage.setItem("msgr_chats", JSON.stringify(chats));
     renderChatsList();
 
@@ -2852,7 +2872,9 @@ document.addEventListener("DOMContentLoaded", () => {
     box.innerHTML = "";
     let list = Object.values(chats).filter(c => !c.hiddenInChats);
 
-    if (activeFolder !== "all"){
+    if (activeFolder === "unread"){
+      list = list.filter(c => (c.unreadCount || 0) > 0);
+    } else if (activeFolder !== "all"){
       list = list.filter(c => (c.type || "private") === activeFolder);
     }
     list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
@@ -2860,7 +2882,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!list.length){
       const emptyTexts = {
         all: 'Нет диалогов.<br>Нажмите <b>+</b>, чтобы добавить контакт, группу или канал',
-        private: 'Нет личных чатов',
+        unread: 'Нет новых непрочитанных сообщений',
         group: 'Нет групповых чатов.<br>Создайте через <b>+</b>',
         channel: 'Вы пока не подписаны ни на один канал'
       };
@@ -2876,8 +2898,16 @@ document.addEventListener("DOMContentLoaded", () => {
       const av = c.avatar ? `<img src="${c.avatar}" alt="Avatar">` : defaultEmoji;
       const badge = type === "channel" ? '<span class="chat-type-badge">📢</span>' : (type === "group" ? '<span class="chat-type-badge">👥</span>' : '');
 
+      const unreadCount = c.unreadCount || 0;
+      const unreadBadgeHtml = unreadCount > 0
+        ? `<span class="unread-badge">${unreadCount > 99 ? "99+" : unreadCount}</span>`
+        : "";
+
       el.innerHTML = `
-        <div class="chat-avatar">${av}</div>
+        <div class="chat-avatar-wrap">
+          <div class="chat-avatar">${av}</div>
+          ${unreadBadgeHtml}
+        </div>
         <div class="chat-meta">
           <div class="chat-top">
             <div class="chat-name-wrap">
@@ -2957,6 +2987,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function openChat(id){
     activeChatId = cleanId(id);
+    if (chats[activeChatId] && chats[activeChatId].unreadCount){
+      chats[activeChatId].unreadCount = 0;
+      localStorage.setItem("msgr_chats", JSON.stringify(chats));
+    }
     const c = chats[activeChatId] || { nick: "ID: " + activeChatId, id: activeChatId, type: "private", avatar: "", lastSeen: Date.now() };
     updateChatHeader(c);
     updateComposerVisibility(c);
