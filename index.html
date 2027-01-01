@@ -818,8 +818,19 @@ button,input,textarea,select{font:inherit;color:inherit}
           </div>
 
           <div class="card">
-            <div class="card-title">Данные и хранилище</div>
-            <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Сохраните копию контактов и настроек или освободите память браузера.</p>
+            <div class="card-title">Синхронизация и данные</div>
+            <div class="setting-toggle-row">
+              <div class="setting-toggle-info">
+                <b>Авто-синхронизация</b>
+                <span>Автоматически обновлять профиль, контакты и список чатов между устройствами</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-auto-sync" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <p id="sync-status-label" style="font-size:12px;color:var(--muted);margin:8px 0 10px">Статус: ожидание подключения</p>
+            <button class="btn-primary" id="btn-sync-now" style="background:var(--brand-blue);color:#fff;margin-top:0;margin-bottom:8px">Синхронизировать сейчас</button>
             <button class="btn-primary" id="btn-export-backup" style="background:var(--surface);border:1px solid var(--line);color:var(--ink);margin-top:0;margin-bottom:8px">Экспортировать резервную копию</button>
             <button class="btn-primary" id="btn-clear-all-messages" style="background:var(--surface);border:1px solid var(--line);color:var(--danger);margin-top:0">Очистить все сообщения</button>
           </div>
@@ -1515,6 +1526,9 @@ document.addEventListener("DOMContentLoaded", () => {
   let sendByEnterEnabled = localStorage.getItem("msgr_send_enter") !== "0";
   let privacyShowOnline = localStorage.getItem("msgr_privacy_online") !== "0";
   let privacyHideBio = localStorage.getItem("msgr_privacy_hide_bio") === "1";
+  let autoSyncEnabled = localStorage.getItem("msgr_auto_sync") !== "0";
+  let lastSyncAt = parseInt(localStorage.getItem("msgr_last_sync_at") || "0", 10);
+  let autoSyncInterval = null;
 
   function applyVisualSettings(){
     if (themeMode === "system") document.documentElement.removeAttribute("data-theme");
@@ -2043,14 +2057,72 @@ document.addEventListener("DOMContentLoaded", () => {
     }), { qos: 1, retain: true });
   }
 
-  function publishMySyncState(){
-    if (!mqttClient || !mqttConnected || !myId) return;
-    mqttClient.publish(`${TOPIC_PREFIX}/user_sync/${cleanId(myId)}`, JSON.stringify({
+  function updateSyncStatusLabel(text){
+    const el = $("sync-status-label");
+    if (el) el.textContent = text;
+  }
+
+  function publishMySyncState(manual = false){
+    if (!mqttClient || !mqttConnected || !myId){
+      if (manual) updateSyncStatusLabel("Статус: нет подключения к серверу");
+      return;
+    }
+    const now = Date.now();
+    lastSyncAt = now;
+    localStorage.setItem("msgr_last_sync_at", String(now));
+    const payload = {
+      profile: {
+        nick: myNick,
+        bio: myBio || "",
+        avatar: myAvatar || ""
+      },
       contacts: contacts,
       chats: chats,
-      updatedAt: Date.now()
-    }), { qos: 1, retain: true });
+      blockedUsers: blockedUsers,
+      updatedAt: now
+    };
+    mqttClient.publish(`${TOPIC_PREFIX}/user_sync/${cleanId(myId)}`, JSON.stringify(payload), { qos: 1, retain: true });
+    const t = new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    updateSyncStatusLabel(`Последняя синхронизация: ${t}`);
   }
+
+  function triggerPullSync(manual = false){
+    if (!mqttClient || !mqttConnected || !myId){
+      if (manual) updateSyncStatusLabel("Статус: нет подключения к серверу");
+      return;
+    }
+    const myDirTopic = `${TOPIC_PREFIX}/user_dir/${cleanId(myId)}`;
+    const mySyncTopic = `${TOPIC_PREFIX}/user_sync/${cleanId(myId)}`;
+    // Повторная подписка заставляет брокер отдать свежие retained-данные с другого устройства
+    mqttClient.subscribe(myDirTopic, { qos: 1 });
+    mqttClient.subscribe(mySyncTopic, { qos: 1 });
+    if (myNick && !myNick.startsWith("Пользователь ")){
+      publishMyDirectoryCard();
+      publishMySyncState(manual);
+    } else if (manual){
+      updateSyncStatusLabel("Статус: запрос профиля с сервера...");
+    }
+  }
+
+  function setupAutoSyncTimer(){
+    if (autoSyncInterval) clearInterval(autoSyncInterval);
+    autoSyncInterval = setInterval(() => {
+      if (autoSyncEnabled && mqttConnected && myId){
+        triggerPullSync(false);
+      }
+    }, 30000);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && autoSyncEnabled && mqttConnected && myId){
+      triggerPullSync(false);
+    }
+  });
+  window.addEventListener("online", () => {
+    if (autoSyncEnabled && mqttConnected && myId){
+      setTimeout(() => triggerPullSync(false), 1200);
+    }
+  });
 
   function subscribeToChatTopics(id, type){
     if (!mqttClient || !mqttConnected) return;
@@ -2179,13 +2251,20 @@ document.addEventListener("DOMContentLoaded", () => {
       mqttClient.subscribe(myDirTopic, { qos: 1 });
       mqttClient.subscribe(mySyncTopic, { qos: 1 });
 
-      if (isNewRegistration || !myNick.startsWith("Пользователь ")){
-        if (isNewRegistration){
-          publishMyDirectoryCard();
-          publishMySyncState();
-          isNewRegistration = false;
-        }
+      if (isNewRegistration){
+        publishMyDirectoryCard();
+        publishMySyncState(false);
+        isNewRegistration = false;
+      } else if (myNick && !myNick.startsWith("Пользователь ")){
+        // Всегда обновляем свою карточку в каталоге при подключении (важно для поиска контактов и смены брокера)
+        setTimeout(() => {
+          if (mqttConnected && myId && myNick && !myNick.startsWith("Пользователь ")){
+            publishMyDirectoryCard();
+            if (autoSyncEnabled) publishMySyncState(false);
+          }
+        }, 1200);
       }
+      setupAutoSyncTimer();
       flushOutboxAll();
     });
 
@@ -2209,19 +2288,42 @@ document.addEventListener("DOMContentLoaded", () => {
       let data;
       try{ data = JSON.parse(msgStr); }catch(e){ return; }
 
-      // 0a. Синхронизация контактов и чатов между устройствами одного аккаунта
+      // 0a. Авто-синхронизация профиля, контактов, чатов и чёрного списка между устройствами
       if (topic === `${TOPIC_PREFIX}/user_sync/${cleanId(myId)}` && data){
+        if (data.profile && data.profile.nick && !data.profile.nick.startsWith("Пользователь ")){
+          if (!localStorage.getItem("msgr_profile_synced") || myNick.startsWith("Пользователь ") || (data.updatedAt && data.updatedAt > lastSyncAt)){
+            myNick = data.profile.nick || myNick;
+            myBio = data.profile.bio !== undefined ? data.profile.bio : myBio;
+            myAvatar = data.profile.avatar !== undefined ? data.profile.avatar : myAvatar;
+            localStorage.setItem("msgr_nick", myNick);
+            localStorage.setItem("msgr_bio", myBio);
+            localStorage.setItem("msgr_avatar", myAvatar);
+            localStorage.setItem("msgr_profile_synced", "1");
+            renderSettings();
+          }
+        }
         if (Array.isArray(data.contacts)){
           contacts = Array.from(new Set([...contacts, ...data.contacts]));
           localStorage.setItem("msgr_contacts", JSON.stringify(contacts));
+        }
+        if (Array.isArray(data.blockedUsers)){
+          blockedUsers = Array.from(new Set([...blockedUsers, ...data.blockedUsers]));
+          localStorage.setItem("msgr_blocked", JSON.stringify(blockedUsers));
         }
         if (data.chats && typeof data.chats === "object"){
           chats = { ...data.chats, ...chats };
           localStorage.setItem("msgr_chats", JSON.stringify(chats));
           Object.values(chats).forEach(c => subscribeToChatTopics(c.id, c.type || "private"));
         }
+        if (data.updatedAt){
+          lastSyncAt = Math.max(lastSyncAt, data.updatedAt);
+          localStorage.setItem("msgr_last_sync_at", String(lastSyncAt));
+          const t = new Date(lastSyncAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+          updateSyncStatusLabel(`Синхронизировано: ${t}`);
+        }
         renderChatsList();
         renderContactsList();
+        renderBlockedList();
         return;
       }
 
@@ -3964,14 +4066,31 @@ document.addEventListener("DOMContentLoaded", () => {
       if (result.reason === "offline"){
         statusMsg.textContent = "Нет подключения к интернету!";
         alert("Нет подключения к интернету для поиска!");
+        return;
+      }
+      if (newChatModalMode === "contact"){
+        const addAnyway = confirm(`Пользователь ${id} сейчас не в сети или ещё не появился на этом канале связи.\n\nВсё равно добавить ID ${id} в контакты? (Имя и фото подтянутся автоматически, когда он выйдет в сеть.)`);
+        if (!addAnyway){
+          statusMsg.textContent = "Контакт не найден в сети.";
+          return;
+        }
+        statusMsg.hidden = true;
+        $("modal-new-chat").hidden = true;
+        upsertPrivateChat(id, "ID: " + id, "", "Ожидает выхода в сеть", "");
+        if (!contacts.includes(id)){
+          contacts.push(id);
+          localStorage.setItem("msgr_contacts", JSON.stringify(contacts));
+          renderContactsList();
+        }
+        publishMySyncState(false);
+        openChat(id);
+        return;
       } else {
-        const notFoundMsg = newChatModalMode === "contact"
-          ? "Такого контакта не существует! Проверьте правильность 7-значного кода."
-          : "Такого канала или чата не существует! Проверьте правильность кода.";
+        const notFoundMsg = "Такого канала или чата не существует! Проверьте правильность кода и убедитесь, что выбран одинаковый канал связи.";
         statusMsg.textContent = notFoundMsg;
         alert(notFoundMsg);
+        return;
       }
-      return;
     }
 
     statusMsg.hidden = true;
@@ -4625,6 +4744,11 @@ document.addEventListener("DOMContentLoaded", () => {
     $("toggle-send-enter").checked = sendByEnterEnabled;
     $("toggle-privacy-online").checked = privacyShowOnline;
     $("toggle-privacy-hide-bio").checked = privacyHideBio;
+    $("toggle-auto-sync").checked = autoSyncEnabled;
+    if (lastSyncAt > 0){
+      const t = new Date(lastSyncAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      updateSyncStatusLabel(`Последняя синхронизация: ${t}`);
+    }
     renderBlockedList();
   }
 
@@ -4708,6 +4832,21 @@ document.addEventListener("DOMContentLoaded", () => {
     publishMyDirectoryCard();
   };
 
+  $("toggle-auto-sync").onchange = e => {
+    autoSyncEnabled = e.target.checked;
+    localStorage.setItem("msgr_auto_sync", autoSyncEnabled ? "1" : "0");
+    if (autoSyncEnabled){
+      triggerPullSync(true);
+    } else {
+      updateSyncStatusLabel("Авто-синхронизация выключена");
+    }
+  };
+
+  $("btn-sync-now").onclick = () => {
+    updateSyncStatusLabel("Синхронизация...");
+    triggerPullSync(true);
+  };
+
   $("btn-export-backup").onclick = () => {
     const backup = {
       id: myId,
@@ -4786,7 +4925,9 @@ document.addEventListener("DOMContentLoaded", () => {
       myBio = b;
       localStorage.setItem("msgr_nick", myNick);
       localStorage.setItem("msgr_bio", myBio);
+      localStorage.setItem("msgr_profile_synced", "1");
       publishMyDirectoryCard();
+      publishMySyncState(false);
       alert("Профиль и описание сохранены!");
     }
   };
@@ -4804,7 +4945,9 @@ document.addEventListener("DOMContentLoaded", () => {
     myAvatar = await compressImage(f, 320, 0.8);
     localStorage.setItem("msgr_avatar", myAvatar);
     $("settings-avatar-img").src = myAvatar;
+    localStorage.setItem("msgr_profile_synced", "1");
     publishMyDirectoryCard();
+    publishMySyncState(false);
   };
 
   $("settings-autodelete-select").onchange = e => {
