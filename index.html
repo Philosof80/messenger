@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#17212b">
 <meta name="mobile-web-app-capable" content="yes">
@@ -55,6 +58,7 @@ body.protect-copy .channel-post{-webkit-user-select:none;user-select:none}
 .blocked-row span{font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 .svg-icon{display:block;flex-shrink:0}
+#app-update-toast{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);background:var(--brand-blue);color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,0.35);z-index:3000;pointer-events:none;white-space:nowrap}
 .tab-btn .tab-icon{display:flex;align-items:center;justify-content:center;height:22px}
 .btn-inline-svg{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 button:focus,button:focus-visible,label:focus,.chat-item:focus,.tab-btn:focus,.composer-btn:focus,.icon-btn:focus,.fab-menu-item:focus,.folder-pill:focus,.react-pill:focus,.emoji-tab-btn:focus{outline:none!important;box-shadow:none}
@@ -540,6 +544,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 <body>
 
 <div id="app">
+  <div id="app-update-toast" hidden>Обновление приложения...</div>
 
   <!-- Авторизация -->
   <div id="auth-screen">
@@ -2357,8 +2362,12 @@ document.addEventListener("DOMContentLoaded", () => {
             pendingLookup.resolve({ found: true, entityType: "private", meta: data });
           }
           if (chats[uid]){
-            chats[uid].nick = data.nick || chats[uid].nick;
-            chats[uid].bio = data.bio !== undefined ? data.bio : (chats[uid].bio || "");
+            if (!chats[uid].localAlias && !isPlaceholderNick(data.nick)){
+              chats[uid].nick = data.nick;
+            }
+            if (data.bio !== undefined && data.bio !== ""){
+              chats[uid].bio = data.bio;
+            }
             chats[uid].avatar = data.avatar || chats[uid].avatar;
             localStorage.setItem("msgr_chats", JSON.stringify(chats));
             renderChatsList();
@@ -2844,20 +2853,37 @@ document.addEventListener("DOMContentLoaded", () => {
     if (activeChatId === clean) updateActivePeerStatusText();
   }
 
+  function isPlaceholderNick(name){
+    if (!name || typeof name !== "string") return true;
+    const t = name.trim();
+    return !t || t.startsWith("ID: ") || t.startsWith("Пользователь ");
+  }
+
   /* Диалоги */
   function upsertPrivateChat(id, nick, avatar, lastMsg, bio){
     if (!id) return;
     const cleanUid = cleanId(id);
+    const existing = chats[cleanUid] || {};
     const isNew = !chats[cleanUid];
+
+    let finalNick = existing.nick || ("ID: " + cleanUid);
+    if (existing.localAlias){
+      finalNick = existing.localAlias;
+    } else if (!isPlaceholderNick(nick)){
+      finalNick = nick;
+    } else if (isPlaceholderNick(existing.nick) && nick){
+      finalNick = nick;
+    }
+
     chats[cleanUid] = {
-      ...(chats[cleanUid] || {}),
+      ...existing,
       id: cleanUid,
       type: "private",
-      nick: nick || chats[cleanUid]?.nick || ("ID: " + cleanUid),
-      bio: bio !== undefined ? bio : (chats[cleanUid]?.bio || ""),
-      avatar: avatar || chats[cleanUid]?.avatar || "",
-      lastMsg: lastMsg || chats[cleanUid]?.lastMsg || "",
-      lastSeen: chats[cleanUid]?.lastSeen || Date.now(),
+      nick: finalNick,
+      bio: (bio !== undefined && bio !== "") ? bio : (existing.bio || ""),
+      avatar: avatar || existing.avatar || "",
+      lastMsg: lastMsg || existing.lastMsg || "",
+      lastSeen: existing.lastSeen || Date.now(),
       time: new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})
     };
     localStorage.setItem("msgr_chats", JSON.stringify(chats));
@@ -5128,10 +5154,94 @@ document.addEventListener("DOMContentLoaded", () => {
     $("btn-send").disabled = true;
   };
 
+
+  /* ================= 0.5. АВТООБНОВЛЕНИЕ ПРИЛОЖЕНИЯ (PWA / GitHub Pages) ================= */
+  let initialPageHash = null;
+  let updateCheckTimer = null;
+  let updatePendingReload = false;
+
+  function simpleStrHash(str){
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++){
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36) + "_" + str.length;
+  }
+
+  async function applyAppUpdate(){
+    if (updatePendingReload) return;
+    // Не прерываем активный звонок или запись голосового / кружочка
+    if (typeof activeCallPC !== "undefined" && activeCallPC) return;
+    if (typeof isRecordingVoice !== "undefined" && isRecordingVoice) return;
+    if ($("circle-recorder") && !$("circle-recorder").hidden) return;
+
+    updatePendingReload = true;
+    const toast = $("app-update-toast");
+    if (toast) toast.hidden = false;
+
+    try{
+      if ("caches" in window){
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+      if ("serviceWorker" in navigator){
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.update().catch(() => {})));
+      }
+    }catch(e){}
+
+    setTimeout(() => {
+      const base = location.origin + location.pathname;
+      location.replace(base + "?_v=" + Date.now());
+    }, 900);
+  }
+
+  async function checkForAppUpdate(){
+    if (!navigator.onLine || updatePendingReload) return;
+    if (location.protocol !== "http:" && location.protocol !== "https:") return;
+    try{
+      const url = location.origin + location.pathname + "?_chk=" + Date.now();
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) return;
+      const text = await res.text();
+      if (!text || text.length < 5000) return;
+
+      const remoteHash = simpleStrHash(text);
+      if (initialPageHash === null){
+        initialPageHash = remoteHash;
+        return;
+      }
+      if (remoteHash !== initialPageHash){
+        await applyAppUpdate();
+      }
+    }catch(e){}
+  }
+
+  function startAutoUpdater(){
+    // Убираем технический параметр ?_v=... из адресной строки после перезагрузки
+    if (location.search.includes("_v=")){
+      try{
+        history.replaceState(null, "", location.pathname + location.hash);
+      }catch(e){}
+    }
+    if (location.protocol !== "http:" && location.protocol !== "https:") return;
+    checkForAppUpdate();
+    if (updateCheckTimer) clearInterval(updateCheckTimer);
+    updateCheckTimer = setInterval(checkForAppUpdate, 60000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkForAppUpdate();
+    });
+    window.addEventListener("online", () => {
+      setTimeout(checkForAppUpdate, 1500);
+    });
+  }
+
   /* Запуск */
   async function initApp(){
     try{
       setupDynamicPWA();
+      startAutoUpdater();
       await initIDB();
       await initCrypto();
       setupNetwork();
