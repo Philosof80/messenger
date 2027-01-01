@@ -811,26 +811,17 @@ button,input,textarea,select{font:inherit;color:inherit}
             <select class="input-text" id="settings-broker-select">
               <option value="wss://broker.emqx.io:8084/mqtt">Канал 1 — EMQX (основной)</option>
               <option value="wss://broker.hivemq.com:8884/mqtt">Канал 2 — HiveMQ (резервный)</option>
-              <option value="wss://test.mosquitto.org:8081/mqtt">Канал 3 — Mosquitto (Европа)</option>
-              <option value="wss://mqtt.eclipseprojects.io:443/mqtt">Канал 4 — Eclipse Projects (порт 443)</option>
-              <option value="wss://broker-cn.emqx.io:8084/mqtt">Канал 5 — EMQX (Азия)</option>
+              <option value="wss://public.mqtthq.com:8084/mqtt">Канал 3 — MQTT HQ</option>
+              <option value="wss://broker.bevywise.com:8084/mqtt">Канал 4 — Bevywise</option>
+              <option value="wss://test.mosquitto.org:8081/mqtt">Канал 5 — Mosquitto (Европа)</option>
+              <option value="wss://mqtt.eclipseprojects.io:443/mqtt">Канал 6 — Eclipse Projects (порт 443)</option>
+              <option value="wss://broker-cn.emqx.io:8084/mqtt">Канал 7 — EMQX (Азия)</option>
             </select>
           </div>
 
           <div class="card">
-            <div class="card-title">Синхронизация и данные</div>
-            <div class="setting-toggle-row">
-              <div class="setting-toggle-info">
-                <b>Авто-синхронизация</b>
-                <span>Автоматически обновлять профиль, контакты и список чатов между устройствами</span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="toggle-auto-sync" checked>
-                <span class="slider"></span>
-              </label>
-            </div>
-            <p id="sync-status-label" style="font-size:12px;color:var(--muted);margin:8px 0 10px">Статус: ожидание подключения</p>
-            <button class="btn-primary" id="btn-sync-now" style="background:var(--brand-blue);color:#fff;margin-top:0;margin-bottom:8px">Синхронизировать сейчас</button>
+            <div class="card-title">Данные и хранилище</div>
+            <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Сохраните копию контактов и настроек или освободите память браузера.</p>
             <button class="btn-primary" id="btn-export-backup" style="background:var(--surface);border:1px solid var(--line);color:var(--ink);margin-top:0;margin-bottom:8px">Экспортировать резервную копию</button>
             <button class="btn-primary" id="btn-clear-all-messages" style="background:var(--surface);border:1px solid var(--line);color:var(--danger);margin-top:0">Очистить все сообщения</button>
           </div>
@@ -1526,7 +1517,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let sendByEnterEnabled = localStorage.getItem("msgr_send_enter") !== "0";
   let privacyShowOnline = localStorage.getItem("msgr_privacy_online") !== "0";
   let privacyHideBio = localStorage.getItem("msgr_privacy_hide_bio") === "1";
-  let autoSyncEnabled = localStorage.getItem("msgr_auto_sync") !== "0";
+  const autoSyncEnabled = true;
   let lastSyncAt = parseInt(localStorage.getItem("msgr_last_sync_at") || "0", 10);
   let autoSyncInterval = null;
 
@@ -4744,11 +4735,6 @@ document.addEventListener("DOMContentLoaded", () => {
     $("toggle-send-enter").checked = sendByEnterEnabled;
     $("toggle-privacy-online").checked = privacyShowOnline;
     $("toggle-privacy-hide-bio").checked = privacyHideBio;
-    $("toggle-auto-sync").checked = autoSyncEnabled;
-    if (lastSyncAt > 0){
-      const t = new Date(lastSyncAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      updateSyncStatusLabel(`Последняя синхронизация: ${t}`);
-    }
     renderBlockedList();
   }
 
@@ -4830,21 +4816,6 @@ document.addEventListener("DOMContentLoaded", () => {
     privacyHideBio = e.target.checked;
     localStorage.setItem("msgr_privacy_hide_bio", privacyHideBio ? "1" : "0");
     publishMyDirectoryCard();
-  };
-
-  $("toggle-auto-sync").onchange = e => {
-    autoSyncEnabled = e.target.checked;
-    localStorage.setItem("msgr_auto_sync", autoSyncEnabled ? "1" : "0");
-    if (autoSyncEnabled){
-      triggerPullSync(true);
-    } else {
-      updateSyncStatusLabel("Авто-синхронизация выключена");
-    }
-  };
-
-  $("btn-sync-now").onclick = () => {
-    updateSyncStatusLabel("Синхронизация...");
-    triggerPullSync(true);
   };
 
   $("btn-export-backup").onclick = () => {
